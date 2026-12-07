@@ -47,7 +47,7 @@ Sous Windows, l’activation du venv peut se faire avec :
 
 ```bash
 python manage.py check
-python manage.py test accounts core
+python manage.py test accounts core relais
 ```
 
 ## Lancement du serveur
@@ -175,15 +175,102 @@ curl http://127.0.0.1:8000/api/auth/me/ \
   -H "Authorization: Bearer $TOKEN"
 ```
 
+## Points relais
+
+### Données de démonstration des relais
+
+Après `seed_demo` (qui crée `responsable_demo`) :
+
+```bash
+python manage.py seed_relais
+```
+
+La commande crée ou met à jour les quatre relais de Douala, sans doublon :
+
+| Relais | Quartier | Capacité | État |
+|---|---|---|---|
+| Relais Akwa Centre | Akwa | 20 | actif, géré par `responsable_demo` |
+| Relais Akwa Nord | Akwa | 10 | inactif |
+| Relais Bonapriso | Bonapriso | 15 | actif |
+| Relais Bonamoussadi | Bonamoussadi | 25 | actif |
+
+### Endpoints
+
+Toutes les routes demandent un token JWT. La consultation est ouverte à tout utilisateur connecté ; la création et la modification sont réservées à l’administrateur et au gestionnaire.
+
+```http
+GET   /api/relais/                          # relais actifs
+GET   /api/relais/?quartier=Akwa            # recherche par quartier
+GET   /api/relais/?quartier=Akwa&disponible=true   # relais actifs avec de la place
+GET   /api/relais/?inclure_inactifs=true    # gestionnaires : inclut les relais inactifs
+GET   /api/relais/<id>/                     # détail
+POST  /api/relais/                          # création
+PATCH /api/relais/<id>/                     # modification
+```
+
+Exemple de réponse pour `GET /api/relais/?quartier=Akwa&disponible=true` :
+
+```json
+{
+  "data": [
+    {
+      "id": 1,
+      "nom": "Relais Akwa Centre",
+      "adresse": "Boulevard de la Liberté",
+      "quartier": "Akwa",
+      "ville": "Douala",
+      "repere": "En face de la pharmacie du Centre",
+      "horaires": "Lun-Sam 8h-19h",
+      "telephone": "+237 690 00 00 01",
+      "capacite": 20,
+      "occupation": 0,
+      "places_disponibles": 20,
+      "est_disponible": true,
+      "actif": true,
+      "responsable": 3
+    }
+  ]
+}
+```
+
+Le champ `occupation` est en lecture seule dans l’API : il change uniquement lors des dépôts et retraits.
+
+### Permissions
+
+| Action | Admin | Gestionnaire | Responsable | Client | Livreur |
+|---|---|---|---|---|---|
+| Lister / consulter les relais actifs | oui | oui | oui | oui | oui |
+| Voir les relais inactifs | oui | oui | non | non | non |
+| Créer / modifier | oui | oui | non | non | non |
+| Supprimer | non | non | non | non | non |
+
+Un relais n’est jamais supprimé : on le désactive (`"actif": false`) pour garder l’historique des colis.
+
+### Intégration avec les colis, dépôts et retraits
+
+Le module `relais` expose ce contrat aux autres modules :
+
+| Besoin | À utiliser |
+|---|---|
+| Choisir un relais pour un colis | `PointRelais.objects.disponibles()` (actifs avec de la place) |
+| Refuser l’affectation à un relais inactif ou complet | `relais.verifier_disponibilite()` lève une `ValidationError` |
+| Dépôt d’un colis | `relais.services.occuper_une_place(relais)` |
+| Retrait ou retour d’un colis | `relais.services.liberer_une_place(relais)` |
+
+`occuper_une_place` et `liberer_une_place` s’exécutent dans une transaction, verrouillent la ligne du relais (`select_for_update`) et modifient l’occupation par une requête SQL conditionnelle. Deux dépôts simultanés ne peuvent donc pas dépasser la capacité. Elles peuvent être appelées à l’intérieur de la transaction du dépôt : si le dépôt échoue ensuite, l’occupation est annulée avec lui.
+
+Pour la clé étrangère `Colis.point_relais`, `on_delete=models.PROTECT` est recommandé, puisque les relais ne sont jamais supprimés.
+
 ## Architecture actuelle
 
 ```text
 backend/
 ├── accounts/       # Utilisateur, rôles, JWT et permissions
 ├── core/           # Endpoint /health/
+├── relais/         # Points relais : modèle, recherche, capacité
 ├── config/         # Configuration Django et routes principales
 ├── manage.py
 └── requirements.txt
 ```
 
-Les fonctionnalités `relais`, `colis`, `dépôt`, `retrait`, `suivi` et `statistiques` seront ajoutées par les autres membres dans leurs branches respectives.
+Les fonctionnalités `colis`, `dépôt`, `retrait`, `suivi` et `statistiques` seront ajoutées par les autres membres dans leurs branches respectives.
