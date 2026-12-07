@@ -1,0 +1,165 @@
+# Backend RelaisColis CM
+
+Backend Django REST Framework du projet RelaisColis CM.
+
+## Installation
+
+Depuis le dossier `backend/` :
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate
+```
+
+Sous Windows, l’activation du venv peut se faire avec :
+
+```powershell
+.venv\Scripts\activate
+```
+
+## Vérification de l’installation
+
+```bash
+python manage.py check
+python manage.py test accounts core
+```
+
+## Lancement du serveur
+
+```bash
+python manage.py runserver
+```
+
+L’API sera disponible à l’adresse `http://127.0.0.1:8000/`.
+
+## Données de démonstration
+
+Créer les cinq utilisateurs de démonstration :
+
+```bash
+python manage.py seed_demo
+```
+
+La commande est idempotente : elle peut être exécutée plusieurs fois sans créer de doublons.
+
+Pour réinitialiser les mots de passe de démonstration :
+
+```bash
+python manage.py seed_demo --reset-password
+```
+
+Le mot de passe local par défaut est `Demo123!`. Il ne doit pas être utilisé en production. Pour choisir un autre mot de passe pendant l’exécution :
+
+```bash
+RELAISCOLIS_DEMO_PASSWORD='mot-de-passe-local' python manage.py seed_demo --reset-password
+```
+
+## Rôles de démonstration
+
+| Nom d’utilisateur | Rôle |
+|---|---|
+| `admin_demo` | Administrateur |
+| `gestionnaire_demo` | Gestionnaire |
+| `responsable_demo` | Responsable de relais |
+| `client_demo` | Client |
+| `livreur_demo` | Livreur |
+
+## Endpoints disponibles
+
+### Vérification de santé
+
+```http
+GET /health/
+```
+
+Cette route est publique et retourne l’état de l’API et de la base de données.
+
+### Obtenir un token JWT
+
+```http
+POST /api/auth/token/
+Content-Type: application/json
+```
+
+Corps de la requête :
+
+```json
+{
+  "username": "client_demo",
+  "password": "Demo123!"
+}
+```
+
+Réponse :
+
+```json
+{
+  "refresh": "<refresh-token>",
+  "access": "<access-token>"
+}
+```
+
+### Renouveler un token
+
+```http
+POST /api/auth/token/refresh/
+Content-Type: application/json
+```
+
+```json
+{
+  "refresh": "<refresh-token>"
+}
+```
+
+### Consulter le profil courant
+
+```http
+GET /api/auth/me/
+Authorization: Bearer <access-token>
+```
+
+Réponse :
+
+```json
+{
+  "data": {
+    "id": 1,
+    "username": "client_demo",
+    "email": "client.demo@relaiscolis.local",
+    "first_name": "Client",
+    "last_name": "Demo",
+    "role": "CLIENT",
+    "role_label": "Client"
+  }
+}
+```
+
+## Test rapide avec curl
+
+```bash
+curl http://127.0.0.1:8000/health/
+
+TOKEN=$(curl -s -X POST http://127.0.0.1:8000/api/auth/token/ \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"client_demo","password":"Demo123!"}' \
+  | python -c 'import json,sys; print(json.load(sys.stdin)["access"])')
+
+curl http://127.0.0.1:8000/api/auth/me/ \
+  -H "Authorization: Bearer $TOKEN"
+```
+
+## Architecture actuelle
+
+```text
+backend/
+├── accounts/       # Utilisateur, rôles, JWT et permissions
+├── core/           # Endpoint /health/
+├── config/         # Configuration Django et routes principales
+├── manage.py
+└── requirements.txt
+```
+
+Les fonctionnalités `relais`, `colis`, `dépôt`, `retrait`, `suivi` et `statistiques` seront ajoutées par les autres membres dans leurs branches respectives.
