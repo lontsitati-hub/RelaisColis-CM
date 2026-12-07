@@ -237,3 +237,11 @@ class PermissionsRelaisTests(TestCase):
         noms = [relais["nom"] for relais in liste.data["data"]]
         self.assertNotIn("Relais Akwa Nord", noms)
         self.assertEqual(detail.status_code, 404)
+
+    def test_gestionnaire_peut_reactiver_un_relais_inactif(self):
+        self.connecter(UserRole.MANAGER)
+        url = f"/api/relais/{self.relais_inactif.id}/"
+        response = self.client.patch(url, {"actif": True}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.relais_inactif.refresh_from_db()
+        self.assertTrue(self.relais_inactif.actif)

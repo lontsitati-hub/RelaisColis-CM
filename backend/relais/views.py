@@ -38,7 +38,12 @@ class PointRelaisViewSet(viewsets.ModelViewSet):
         est_gestionnaire = self.request.user.role in ROLES_GESTION
 
         # Un client ne voit jamais un relais inactif.
-        if not (est_gestionnaire and params.get("inclure_inactifs") == "true"):
+        # Un gestionnaire voit les relais inactifs sur demande dans la liste,
+        # et toujours sur le détail, pour pouvoir les modifier ou les réactiver.
+        voir_inactifs = est_gestionnaire and (
+            self.action != "list" or params.get("inclure_inactifs") == "true"
+        )
+        if not voir_inactifs:
             queryset = queryset.actifs()
 
         quartier = params.get("quartier")
