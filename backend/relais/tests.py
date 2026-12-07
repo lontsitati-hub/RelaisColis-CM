@@ -145,3 +145,95 @@ class DonneesDemoTests(TestCase):
         akwa = PointRelais.objects.disponibles().par_quartier("Akwa")
         self.assertEqual([r.nom for r in akwa], ["Relais Akwa Centre"])
         self.assertEqual(akwa[0].responsable.username, "responsable_demo")
+
+
+class PermissionsRelaisTests(TestCase):
+    """Qui a le droit de faire quoi sur /api/relais/ ?"""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.utilisateurs = {
+            role: User.objects.create_user(
+                username=f"user-{role.lower()}", password="MotDePasse123!", role=role
+            )
+            for role in UserRole.values
+        }
+        self.relais = creer_relais(nom="Relais Akwa Centre")
+        self.relais_inactif = creer_relais(nom="Relais Akwa Nord", actif=False)
+        self.donnees = {
+            "nom": "Relais Deido",
+            "adresse": "Rue de Deido",
+            "quartier": "Deido",
+            "horaires": "Lun-Sam 8h-18h",
+            "capacite": 12,
+        }
+
+    def connecter(self, role):
+        self.client.force_authenticate(self.utilisateurs[role])
+
+    def test_utilisateur_non_connecte_refuse_sur_le_detail(self):
+        response = self.client.get(f"/api/relais/{self.relais.id}/")
+        self.assertEqual(response.status_code, 401)
+
+    def test_tous_les_roles_peuvent_consulter(self):
+        for role in UserRole.values:
+            with self.subTest(role=role):
+                self.connecter(role)
+                self.assertEqual(self.client.get("/api/relais/").status_code, 200)
+                self.assertEqual(self.client.get(f"/api/relais/{self.relais.id}/").status_code, 200)
+
+    def test_seuls_admin_et_gestionnaire_peuvent_creer(self):
+        attendus = {
+            UserRole.ADMIN: 201,
+            UserRole.MANAGER: 201,
+            UserRole.RELAY_MANAGER: 403,
+            UserRole.CLIENT: 403,
+            UserRole.COURIER: 403,
+        }
+        for numero, (role, code) in enumerate(attendus.items()):
+            with self.subTest(role=role):
+                self.connecter(role)
+                donnees = {**self.donnees, "nom": f"Relais {numero}"}
+                response = self.client.post("/api/relais/", donnees, format="json")
+                self.assertEqual(response.status_code, code)
+
+    def test_seuls_admin_et_gestionnaire_peuvent_modifier(self):
+        attendus = {
+            UserRole.ADMIN: 200,
+            UserRole.MANAGER: 200,
+            UserRole.RELAY_MANAGER: 403,
+            UserRole.CLIENT: 403,
+            UserRole.COURIER: 403,
+        }
+        url = f"/api/relais/{self.relais.id}/"
+        for role, code in attendus.items():
+            with self.subTest(role=role):
+                self.connecter(role)
+                patch = self.client.patch(url, {"horaires": "Lun-Dim 7h-21h"}, format="json")
+                put = self.client.put(url, {**self.donnees, "nom": "Relais Akwa Centre"}, format="json")
+                self.assertEqual(patch.status_code, code)
+                self.assertEqual(put.status_code, code)
+
+    def test_suppression_interdite_a_tous(self):
+        # On désactive un relais (actif=false) au lieu de le supprimer,
+        # pour ne pas perdre l'historique des colis qui y sont passés.
+        self.connecter(UserRole.ADMIN)
+        response = self.client.delete(f"/api/relais/{self.relais.id}/")
+        self.assertEqual(response.status_code, 405)
+        self.assertTrue(PointRelais.objects.filter(id=self.relais.id).exists())
+
+    def test_occupation_non_modifiable_par_l_api(self):
+        self.connecter(UserRole.MANAGER)
+        self.client.patch(f"/api/relais/{self.relais.id}/", {"occupation": 5}, format="json")
+        self.relais.refresh_from_db()
+        self.assertEqual(self.relais.occupation, 0)
+
+    def test_client_ne_voit_pas_un_relais_inactif(self):
+        self.connecter(UserRole.CLIENT)
+
+        liste = self.client.get("/api/relais/", {"inclure_inactifs": "true"})
+        detail = self.client.get(f"/api/relais/{self.relais_inactif.id}/")
+
+        noms = [relais["nom"] for relais in liste.data["data"]]
+        self.assertNotIn("Relais Akwa Nord", noms)
+        self.assertEqual(detail.status_code, 404)
