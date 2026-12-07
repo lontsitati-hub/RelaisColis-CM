@@ -1,8 +1,16 @@
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import AnonymousUser
 from django.test import TestCase
-from rest_framework.test import APIClient
+from rest_framework.test import APIClient, APIRequestFactory
 
 from .models import UserRole
+from .permissions import (
+    IsAuthenticatedUser,
+    IsClient,
+    IsCourier,
+    IsManager,
+    IsRelayManager,
+)
 
 
 User = get_user_model()
@@ -50,3 +58,41 @@ class AuthenticationTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 401)
+
+
+class RolePermissionTests(TestCase):
+    def setUp(self):
+        self.factory = APIRequestFactory()
+        self.anonymous_request = self.factory.get("/api/test/")
+        self.anonymous_request.user = AnonymousUser()
+        self.user_number = 0
+
+    def request_for_role(self, role):
+        self.user_number += 1
+        user = User(username=f"user-{role.lower()}-{self.user_number}", role=role)
+        user.set_password("MotDePasse123!")
+        user.save()
+        request = self.factory.get("/api/test/")
+        request.user = user
+        return request
+
+    def test_anonymous_user_is_rejected_by_authenticated_permission(self):
+        self.assertFalse(IsAuthenticatedUser().has_permission(self.anonymous_request, None))
+
+    def test_manager_permission_accepts_manager_and_admin_only(self):
+        self.assertTrue(IsManager().has_permission(self.request_for_role(UserRole.MANAGER), None))
+        self.assertTrue(IsManager().has_permission(self.request_for_role(UserRole.ADMIN), None))
+        self.assertFalse(IsManager().has_permission(self.request_for_role(UserRole.CLIENT), None))
+        self.assertFalse(IsManager().has_permission(self.request_for_role(UserRole.COURIER), None))
+
+    def test_relay_manager_permission_accepts_relay_manager_and_admin_only(self):
+        self.assertTrue(IsRelayManager().has_permission(self.request_for_role(UserRole.RELAY_MANAGER), None))
+        self.assertTrue(IsRelayManager().has_permission(self.request_for_role(UserRole.ADMIN), None))
+        self.assertFalse(IsRelayManager().has_permission(self.request_for_role(UserRole.MANAGER), None))
+        self.assertFalse(IsRelayManager().has_permission(self.request_for_role(UserRole.CLIENT), None))
+
+    def test_client_and_courier_permissions_are_separated(self):
+        self.assertTrue(IsClient().has_permission(self.request_for_role(UserRole.CLIENT), None))
+        self.assertFalse(IsClient().has_permission(self.request_for_role(UserRole.COURIER), None))
+        self.assertTrue(IsCourier().has_permission(self.request_for_role(UserRole.COURIER), None))
+        self.assertFalse(IsCourier().has_permission(self.request_for_role(UserRole.CLIENT), None))

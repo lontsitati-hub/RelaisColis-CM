@@ -3,6 +3,13 @@ from rest_framework.permissions import BasePermission
 from .models import UserRole
 
 
+class IsAuthenticatedUser(BasePermission):
+    """Autorise tout utilisateur connecté, quel que soit son rôle."""
+
+    def has_permission(self, request, view):
+        return bool(request.user and request.user.is_authenticated)
+
+
 class HasRole(BasePermission):
     """Permission générique qui vérifie un ou plusieurs rôles métier."""
 
