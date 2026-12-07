@@ -23,7 +23,7 @@ Sous Windows, l’activation du venv peut se faire avec :
 
 ```bash
 python manage.py check
-python manage.py test accounts core
+python manage.py test accounts core relais
 ```
 
 ## Lancement du serveur
@@ -151,15 +151,76 @@ curl http://127.0.0.1:8000/api/auth/me/ \
   -H "Authorization: Bearer $TOKEN"
 ```
 
+## Points relais
+
+### Données de démonstration des relais
+
+Après `seed_demo` (qui crée `responsable_demo`) :
+
+```bash
+python manage.py seed_relais
+```
+
+La commande crée ou met à jour les quatre relais de Douala, sans doublon :
+
+| Relais | Quartier | Capacité | État |
+|---|---|---|---|
+| Relais Akwa Centre | Akwa | 20 | actif, géré par `responsable_demo` |
+| Relais Akwa Nord | Akwa | 10 | inactif |
+| Relais Bonapriso | Bonapriso | 15 | actif |
+| Relais Bonamoussadi | Bonamoussadi | 25 | actif |
+
+### Endpoints
+
+Toutes les routes demandent un token JWT. La consultation est ouverte à tout utilisateur connecté ; la création et la modification sont réservées à l’administrateur et au gestionnaire.
+
+```http
+GET   /api/relais/                          # relais actifs
+GET   /api/relais/?quartier=Akwa            # recherche par quartier
+GET   /api/relais/?quartier=Akwa&disponible=true   # relais actifs avec de la place
+GET   /api/relais/?inclure_inactifs=true    # gestionnaires : inclut les relais inactifs
+GET   /api/relais/<id>/                     # détail
+POST  /api/relais/                          # création
+PATCH /api/relais/<id>/                     # modification
+```
+
+Exemple de réponse pour `GET /api/relais/?quartier=Akwa&disponible=true` :
+
+```json
+{
+  "data": [
+    {
+      "id": 1,
+      "nom": "Relais Akwa Centre",
+      "adresse": "Boulevard de la Liberté",
+      "quartier": "Akwa",
+      "ville": "Douala",
+      "repere": "En face de la pharmacie du Centre",
+      "horaires": "Lun-Sam 8h-19h",
+      "telephone": "+237 690 00 00 01",
+      "capacite": 20,
+      "occupation": 0,
+      "places_disponibles": 20,
+      "est_disponible": true,
+      "actif": true,
+      "responsable": 3
+    }
+  ]
+}
+```
+
+Le champ `occupation` est en lecture seule dans l’API : il sera mis à jour par les dépôts et retraits. Les autres modules peuvent appeler `PointRelais.verifier_disponibilite()`, qui lève une `ValidationError` si le relais est inactif ou complet, et utiliser `PointRelais.objects.disponibles()`.
+
 ## Architecture actuelle
 
 ```text
 backend/
 ├── accounts/       # Utilisateur, rôles, JWT et permissions
 ├── core/           # Endpoint /health/
+├── relais/         # Points relais : modèle, recherche, capacité
 ├── config/         # Configuration Django et routes principales
 ├── manage.py
 └── requirements.txt
 ```
 
-Les fonctionnalités `relais`, `colis`, `dépôt`, `retrait`, `suivi` et `statistiques` seront ajoutées par les autres membres dans leurs branches respectives.
+Les fonctionnalités `colis`, `dépôt`, `retrait`, `suivi` et `statistiques` seront ajoutées par les autres membres dans leurs branches respectives.
