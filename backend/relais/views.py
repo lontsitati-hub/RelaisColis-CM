@@ -18,7 +18,9 @@ class PointRelaisViewSet(viewsets.ModelViewSet):
     - Tout utilisateur connecté peut consulter et rechercher les relais.
     - Seuls l'administrateur et le gestionnaire peuvent créer ou modifier.
 
-    Filtre disponible sur la liste :
+    Filtres disponibles sur la liste :
+    - ?quartier=Akwa       recherche par quartier (insensible à la casse)
+    - ?disponible=true     uniquement les relais qui ont encore de la place
     - ?inclure_inactifs=true  (gestionnaires seulement) voir aussi les relais inactifs
     """
 
@@ -38,6 +40,13 @@ class PointRelaisViewSet(viewsets.ModelViewSet):
         # Un client ne voit jamais un relais inactif.
         if not (est_gestionnaire and params.get("inclure_inactifs") == "true"):
             queryset = queryset.actifs()
+
+        quartier = params.get("quartier")
+        if quartier:
+            queryset = queryset.par_quartier(quartier)
+
+        if params.get("disponible") == "true":
+            queryset = queryset.disponibles()
 
         return queryset
 
