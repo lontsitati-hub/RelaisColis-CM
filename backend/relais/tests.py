@@ -10,6 +10,7 @@ from rest_framework.test import APIClient
 from accounts.models import UserRole
 
 from .models import PointRelais
+from .services import liberer_une_place, occuper_une_place
 
 
 User = get_user_model()
@@ -245,3 +246,54 @@ class PermissionsRelaisTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.relais_inactif.refresh_from_db()
         self.assertTrue(self.relais_inactif.actif)
+
+
+class OccupationRelaisTests(TestCase):
+    """Mise à jour de l'occupation dans une transaction (utilisée par les dépôts et retraits)."""
+
+    def test_occuper_une_place_augmente_l_occupation(self):
+        relais = creer_relais(capacite=2)
+
+        relais = occuper_une_place(relais)
+
+        self.assertEqual(relais.occupation, 1)
+        self.assertEqual(relais.places_disponibles, 1)
+
+    def test_derniere_place_ne_peut_pas_etre_prise_deux_fois(self):
+        relais = creer_relais(capacite=1)
+        # Deux opérateurs ont chargé le relais au même moment : tous deux voient 1 place libre.
+        vue_operateur_1 = PointRelais.objects.get(pk=relais.pk)
+        vue_operateur_2 = PointRelais.objects.get(pk=relais.pk)
+
+        occuper_une_place(vue_operateur_1)
+        with self.assertRaisesMessage(ValidationError, "complet"):
+            occuper_une_place(vue_operateur_2)
+
+        relais.refresh_from_db()
+        self.assertEqual(relais.occupation, 1)
+
+    def test_relais_inactif_refuse_un_depot(self):
+        relais = creer_relais(actif=False)
+
+        with self.assertRaisesMessage(ValidationError, "inactif"):
+            occuper_une_place(relais)
+
+        relais.refresh_from_db()
+        self.assertEqual(relais.occupation, 0)
+
+    def test_liberer_une_place_diminue_l_occupation(self):
+        relais = creer_relais(capacite=2, occupation=2)
+
+        relais = liberer_une_place(relais.pk)
+
+        self.assertEqual(relais.occupation, 1)
+        self.assertTrue(relais.est_disponible)
+
+    def test_occupation_ne_devient_jamais_negative(self):
+        relais = creer_relais(occupation=0)
+
+        with self.assertRaises(ValidationError):
+            liberer_une_place(relais)
+
+        relais.refresh_from_db()
+        self.assertEqual(relais.occupation, 0)
