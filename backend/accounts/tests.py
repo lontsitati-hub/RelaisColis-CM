@@ -1,5 +1,6 @@
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
+from django.core.management import call_command
 from django.test import TestCase
 from rest_framework.test import APIClient, APIRequestFactory
 
@@ -140,3 +141,30 @@ class RoleEndpointIntegrationTests(TestCase):
         response = self.client.get("/api/auth/me/")
 
         self.assertEqual(response.status_code, 401)
+
+
+class DemoDataCommandTests(TestCase):
+    def test_seed_demo_creates_one_user_per_role(self):
+        call_command("seed_demo", verbosity=0)
+
+        self.assertEqual(User.objects.count(), 5)
+        self.assertSetEqual(
+            set(User.objects.values_list("role", flat=True)),
+            {
+                UserRole.ADMIN,
+                UserRole.MANAGER,
+                UserRole.RELAY_MANAGER,
+                UserRole.CLIENT,
+                UserRole.COURIER,
+            },
+        )
+        admin = User.objects.get(username="admin_demo")
+        self.assertTrue(admin.is_staff)
+        self.assertTrue(admin.is_superuser)
+        self.assertTrue(admin.check_password("Demo123!"))
+
+    def test_seed_demo_is_idempotent(self):
+        call_command("seed_demo", verbosity=0)
+        call_command("seed_demo", verbosity=0)
+
+        self.assertEqual(User.objects.count(), 5)
