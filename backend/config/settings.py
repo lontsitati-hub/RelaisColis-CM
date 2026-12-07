@@ -69,6 +69,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'accounts',
     'core',
+    "colis",
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
