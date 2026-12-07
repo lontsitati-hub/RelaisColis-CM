@@ -96,3 +96,47 @@ class RolePermissionTests(TestCase):
         self.assertFalse(IsClient().has_permission(self.request_for_role(UserRole.COURIER), None))
         self.assertTrue(IsCourier().has_permission(self.request_for_role(UserRole.COURIER), None))
         self.assertFalse(IsCourier().has_permission(self.request_for_role(UserRole.CLIENT), None))
+
+
+class RoleEndpointIntegrationTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+
+    def test_each_role_can_login_and_read_its_profile(self):
+        roles = (
+            UserRole.ADMIN,
+            UserRole.MANAGER,
+            UserRole.RELAY_MANAGER,
+            UserRole.CLIENT,
+            UserRole.COURIER,
+        )
+
+        for index, role in enumerate(roles):
+            with self.subTest(role=role):
+                username = f"endpoint-{role.lower()}-{index}"
+                User.objects.create_user(
+                    username=username,
+                    password="MotDePasse123!",
+                    role=role,
+                )
+                token_response = self.client.post(
+                    "/api/auth/token/",
+                    {"username": username, "password": "MotDePasse123!"},
+                    format="json",
+                )
+
+                self.assertEqual(token_response.status_code, 200)
+                self.client.credentials(
+                    HTTP_AUTHORIZATION=f"Bearer {token_response.data['access']}"
+                )
+                profile_response = self.client.get("/api/auth/me/")
+
+                self.assertEqual(profile_response.status_code, 200)
+                self.assertEqual(profile_response.data["data"]["role"], role)
+
+    def test_invalid_jwt_is_rejected_by_profile_endpoint(self):
+        self.client.credentials(HTTP_AUTHORIZATION="Bearer token-invalide")
+
+        response = self.client.get("/api/auth/me/")
+
+        self.assertEqual(response.status_code, 401)
