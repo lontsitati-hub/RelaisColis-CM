@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     'accounts',
     'core',
     'relais',
+    'depots',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
