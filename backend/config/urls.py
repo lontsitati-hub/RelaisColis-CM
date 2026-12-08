@@ -7,4 +7,5 @@ urlpatterns = [
     path("api/auth/", include("accounts.urls")),
     path("api/relais/", include("relais.urls")),
     path("api/", include("colis.urls")),
+    path("api/", include("depots.urls")),
 ]
