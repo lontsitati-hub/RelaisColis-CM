@@ -6,4 +6,5 @@ urlpatterns = [
     path("health/", include("core.urls")),
     path("api/auth/", include("accounts.urls")),
     path("api/relais/", include("relais.urls")),
+    path("api/", include("colis.urls")),
 ]
