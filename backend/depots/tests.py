@@ -1,14 +1,22 @@
-"""Tests des briques de sécurité du dépôt et du retrait.
+"""Tests du module dépôt / retrait.
 
-Ces tests portent sur les deux règles du module qui ne dépendent pas encore du
-modèle `Colis` : l'habilitation de l'opérateur et la comparaison du code de
-retrait. Les tests d'API (`deposer/`, `retirer/`) seront ajoutés avec les
-modèles, conformément à `docs/contrat-depot-retrait.md`.
+Deux groupes de tests :
+
+1. Les briques de sécurité (`NormalisationCodeTests`, `ComparaisonCodeTests`,
+   `HabilitationOperateurTests`), qui ne dépendent que des permissions et de
+   la comparaison de code, pas du modèle `Colis`.
+2. Le parcours complet via l'API (`WorkflowDepotRetraitTests`), qui couvre les
+   six tests exigés pour ce livrable : dépôt accepté si place disponible,
+   dépôt refusé si relais complet, code incorrect refusé, code réutilisé
+   refusé, opérateur non autorisé refusé et occupation diminuée après
+   retrait.
 """
 
 from django.test import TestCase
+from rest_framework.test import APITestCase
 
 from accounts.models import User, UserRole
+from colis.models import Colis
 from relais.models import PointRelais
 
 from .permissions import est_responsable_du_relais
@@ -102,3 +110,99 @@ class HabilitationOperateurTests(TestCase):
 
     def test_relais_absent_refuse(self):
         self.assertFalse(est_responsable_du_relais(self.responsable_akwa, None))
+
+
+class WorkflowDepotRetraitTests(APITestCase):
+    """Les six tests exigés pour le livrable « dépôt, retrait et sécurité »."""
+
+    def setUp(self):
+        self.responsable = User.objects.create_user(
+            username="responsable_depot", password="x", role=UserRole.RELAY_MANAGER
+        )
+        self.autre_responsable = User.objects.create_user(
+            username="responsable_ailleurs", password="x", role=UserRole.RELAY_MANAGER
+        )
+        self.client_demo = User.objects.create_user(
+            username="client_depot", password="x", role=UserRole.CLIENT
+        )
+        self.relais = PointRelais.objects.create(
+            nom="Relais Test Dépôt",
+            adresse="Rue du Test",
+            quartier="Akwa",
+            horaires="Lun-Sam 8h-19h",
+            capacite=1,
+            responsable=self.responsable,
+        )
+        self.colis = Colis.objects.create(client=self.client_demo, relais=self.relais)
+
+    def _deposer(self, colis):
+        return self.client.post(f"/api/colis/{colis.id}/deposer/")
+
+    def _retirer(self, colis, code):
+        return self.client.post(f"/api/colis/{colis.id}/retirer/", {"code": code})
+
+    def test_depot_accepte_si_place_disponible(self):
+        self.client.force_authenticate(self.responsable)
+
+        reponse = self._deposer(self.colis)
+
+        self.assertEqual(reponse.status_code, 201)
+        self.colis.refresh_from_db()
+        self.relais.refresh_from_db()
+        self.assertEqual(self.colis.statut, Colis.Statut.DEPOSE)
+        self.assertTrue(self.colis.code_actif)
+        self.assertEqual(self.relais.occupation, 1)
+
+    def test_depot_refuse_si_relais_complet(self):
+        # L'unique place du relais est occupée par un premier colis.
+        premier_colis = Colis.objects.create(client=self.client_demo, relais=self.relais)
+        self.client.force_authenticate(self.responsable)
+        self.assertEqual(self._deposer(premier_colis).status_code, 201)
+
+        reponse = self._deposer(self.colis)
+
+        self.assertEqual(reponse.status_code, 400)
+        self.colis.refresh_from_db()
+        self.assertEqual(self.colis.statut, Colis.Statut.ENREGISTRE)
+
+    def test_code_incorrect_refuse(self):
+        self.client.force_authenticate(self.responsable)
+        self._deposer(self.colis)
+
+        reponse = self._retirer(self.colis, "000000")
+
+        self.assertEqual(reponse.status_code, 400)
+        self.colis.refresh_from_db()
+        self.assertEqual(self.colis.statut, Colis.Statut.DEPOSE)
+
+    def test_code_reutilise_refuse(self):
+        self.client.force_authenticate(self.responsable)
+        self._deposer(self.colis)
+        code = self.colis.code_retrait
+
+        premiere_tentative = self._retirer(self.colis, code)
+        deuxieme_tentative = self._retirer(self.colis, code)
+
+        self.assertEqual(premiere_tentative.status_code, 200)
+        self.assertEqual(deuxieme_tentative.status_code, 400)
+
+    def test_operateur_non_autorise_refuse(self):
+        self.client.force_authenticate(self.autre_responsable)
+
+        reponse = self._deposer(self.colis)
+
+        self.assertEqual(reponse.status_code, 403)
+        self.colis.refresh_from_db()
+        self.assertEqual(self.colis.statut, Colis.Statut.ENREGISTRE)
+
+    def test_occupation_diminuee_apres_retrait(self):
+        self.client.force_authenticate(self.responsable)
+        self._deposer(self.colis)
+        self.relais.refresh_from_db()
+        self.assertEqual(self.relais.occupation, 1)
+
+        reponse = self._retirer(self.colis, self.colis.code_retrait)
+
+        self.assertEqual(reponse.status_code, 200)
+        self.relais.refresh_from_db()
+        self.assertEqual(self.relais.occupation, 0)
