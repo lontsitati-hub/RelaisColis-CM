@@ -51,7 +51,8 @@ class EstResponsableDuRelais(BasePermission):
         return bool(user and user.is_authenticated and user.role in ROLES_OPERATEURS)
 
     def has_object_permission(self, request, view, obj):
-        # `obj` est un colis une fois le module `colis` disponible ; on accepte
-        # aussi un point relais pour pouvoir tester la règle isolément.
-        relais = getattr(obj, "point_relais", obj)
+        # `obj` est un `Colis` (champ `relais`) dans les endpoints réels ; on
+        # accepte aussi un `PointRelais` directement pour tester la règle
+        # isolément, sans dépendre du module `colis`.
+        relais = getattr(obj, "relais", obj)
         return est_responsable_du_relais(request.user, relais)
