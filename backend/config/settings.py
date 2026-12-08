@@ -69,6 +69,9 @@ INSTALLED_APPS = [
     'rest_framework',
     'accounts',
     'core',
+    'relais',
+    'colis',
+    'depots',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
