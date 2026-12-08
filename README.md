@@ -16,4 +16,16 @@ Le backend sera développé dans `backend/` et le frontend dans `frontend/`.
 
 ## Démarrage
 
-Les instructions d'installation et de lancement seront ajoutées au fur et à mesure de l'implémentation.
+Les instructions d'installation et de lancement du backend sont disponibles dans [`backend/README.md`](backend/README.md).
+
+## État actuel
+
+Le socle Django comprend déjà :
+
+- la route publique `/health/` ;
+- l'authentification JWT ;
+- les cinq rôles métier ;
+- les permissions réutilisables ;
+- les comptes de démonstration avec `python manage.py seed_demo`.
+
+Le développement se fait par branches fonctionnelles et les contributions sont intégrées après vérification des tests.
