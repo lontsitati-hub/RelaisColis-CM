@@ -17,7 +17,12 @@ def generer_code():
 
 class Colis(models.Model):
     class Statut(models.TextChoices):
+        # DEPOSE et RETIRE sont ajoutés par le module `depots` (workflow de
+        # dépôt et de retrait). EXPIRE et RETOURNE seront ajoutés par le
+        # module `suivi` : voir docs/contrat-depot-retrait.md.
         ENREGISTRE = "ENREGISTRE", "Enregistré"
+        DEPOSE = "DEPOSE", "Déposé"
+        RETIRE = "RETIRE", "Retiré"
 
     reference = models.CharField(max_length=20, unique=True, editable=False)
     code_retrait = models.CharField(max_length=12, unique=True, editable=False)
