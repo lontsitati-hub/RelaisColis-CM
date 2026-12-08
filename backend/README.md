@@ -259,7 +259,57 @@ Le module `relais` expose ce contrat aux autres modules :
 
 `occuper_une_place` et `liberer_une_place` s’exécutent dans une transaction, verrouillent la ligne du relais (`select_for_update`) et modifient l’occupation par une requête SQL conditionnelle. Deux dépôts simultanés ne peuvent donc pas dépasser la capacité. Elles peuvent être appelées à l’intérieur de la transaction du dépôt : si le dépôt échoue ensuite, l’occupation est annulée avec lui.
 
-Pour la clé étrangère `Colis.point_relais`, `on_delete=models.PROTECT` est recommandé, puisque les relais ne sont jamais supprimés.
+Pour la clé étrangère `Colis.relais`, `on_delete=models.PROTECT` est recommandé, puisque les relais ne sont jamais supprimés.
+
+## Colis
+
+Le module `colis` crée un colis avec une référence et un code de retrait générés automatiquement, affecté à un relais actif.
+
+### Endpoints
+
+```http
+POST /api/colis/          # enregistrer un colis (client, ou gestionnaire pour un client donné)
+GET  /api/colis/          # liste filtrée selon le rôle
+GET  /api/colis/<id>/
+```
+
+Le code de retrait n'apparaît dans la réponse que pour le client propriétaire du colis ; il est masqué pour les autres rôles.
+
+## Dépôt et retrait
+
+Le module `depots` confirme le dépôt d'un colis dans son relais puis valide son retrait à l'aide du code généré par le module `colis`. Le détail des décisions de conception est dans [`docs/contrat-depot-retrait.md`](../docs/contrat-depot-retrait.md).
+
+### Endpoints
+
+```http
+POST /api/colis/<id>/deposer/           # confirme le dépôt
+POST /api/colis/<id>/retirer/           # valide le code et confirme le retrait
+Content-Type: application/json
+{"code": "WDK074"}
+```
+
+Les deux routes sont réservées au responsable du relais où le colis est stocké (ou à l'administrateur). Un responsable d'un autre relais reçoit un `403`.
+
+### Règles
+
+- Un colis ne peut être déposé que depuis le statut `ENREGISTRE`, et retiré que depuis `DEPOSE`.
+- Le dépôt occupe une place via `relais.services.occuper_une_place` : un relais complet refuse le dépôt (`400`).
+- Le retrait libère une place via `relais.services.liberer_une_place` et invalide le code dans la même transaction.
+- Le code est comparé en temps constant et normalisé (espaces, tirets, casse ignorés), pour tolérer une saisie manuelle par le responsable.
+
+### Exemple (scénario Akwa)
+
+```bash
+# Dépôt confirmé par le responsable du relais
+curl -X POST http://127.0.0.1:8000/api/colis/1/deposer/ -H "Authorization: Bearer $TOKEN_RESPONSABLE"
+
+# Retrait avec le code reçu par le client
+curl -X POST http://127.0.0.1:8000/api/colis/1/retirer/ \
+  -H "Authorization: Bearer $TOKEN_RESPONSABLE" -H 'Content-Type: application/json' \
+  -d '{"code": "WDK074"}'
+
+# Une seconde tentative avec le même code échoue avec un 400
+```
 
 ## Architecture actuelle
 
@@ -268,9 +318,11 @@ backend/
 ├── accounts/       # Utilisateur, rôles, JWT et permissions
 ├── core/           # Endpoint /health/
 ├── relais/         # Points relais : modèle, recherche, capacité
+├── colis/          # Colis : référence, code de retrait, affectation au relais
+├── depots/         # Dépôt, retrait et sécurité du code
 ├── config/         # Configuration Django et routes principales
 ├── manage.py
 └── requirements.txt
 ```
 
-Les fonctionnalités `colis`, `dépôt`, `retrait`, `suivi` et `statistiques` seront ajoutées par les autres membres dans leurs branches respectives.
+Les fonctionnalités `suivi` et `statistiques` seront ajoutées par Hakim dans sa branche.
