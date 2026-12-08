@@ -311,6 +311,26 @@ curl -X POST http://127.0.0.1:8000/api/colis/1/retirer/ \
 # Une seconde tentative avec le même code échoue avec un 400
 ```
 
+### Données de démonstration
+
+Après `seed_demo` et `seed_relais` :
+
+```bash
+python manage.py seed_depots
+```
+
+La commande est rejouable : elle supprime d'abord ses propres données avant de les recréer, puis génère 12 colis répartis sur trois états :
+
+| État | Nombre | Détail |
+|---|---|---|
+| `ENREGISTRE` | 6 | Pas encore déposés |
+| `DEPOSE` | 4 | Code encore utilisable, prêts pour une démonstration de retrait |
+| `RETIRE` | 2 | Code déjà invalidé |
+
+Elle crée aussi un relais dédié, **Relais Demo Complet** (capacité 1, déjà occupée à 100 %), pour pouvoir démontrer en direct le refus d'un nouveau dépôt — utile pour la modification imposée en soutenance (« relais complet »).
+
+Elle ne simule pas de colis expiré ou retourné : les statuts correspondants n'existent pas encore dans `Colis.Statut` et seront ajoutés par le module `suivi`.
+
 ## Architecture actuelle
 
 ```text
