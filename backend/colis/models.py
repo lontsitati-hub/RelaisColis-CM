@@ -28,6 +28,9 @@ class Colis(models.Model):
     client = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="colis"
     )
+    relais = models.ForeignKey(
+        "relais.PointRelais", on_delete=models.PROTECT, related_name="colis"
+    )
     cree_le = models.DateTimeField(auto_now_add=True)
 
     @staticmethod
