@@ -13,6 +13,30 @@ pip install -r requirements.txt
 python manage.py migrate
 ```
 
+## Configuration et sécurité
+
+La configuration sensible est fournie par des variables d’environnement. Copier
+`.env.example` vers `.env` pour un environnement local, puis adapter les valeurs
+si nécessaire. Le fichier `.env` est ignoré par Git.
+
+```bash
+cp .env.example .env
+```
+
+En développement, `DJANGO_SECRET_KEY` peut rester vide et une clé locale
+insecure sera utilisée automatiquement. En production, il faut obligatoirement
+définir une clé secrète et utiliser `DJANGO_ENV=production` : l’application
+refusera de démarrer si `DJANGO_SECRET_KEY` est absente.
+
+Exemple de génération d’une clé :
+
+```bash
+python -c "from secrets import token_urlsafe; print(token_urlsafe(50))"
+```
+
+Ne jamais publier la vraie clé secrète, un fichier `.env` ou un mot de passe de
+production dans le dépôt.
+
 Sous Windows, l’activation du venv peut se faire avec :
 
 ```powershell
