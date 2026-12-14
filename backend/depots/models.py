@@ -56,3 +56,27 @@ class Retrait(models.Model):
 
     def __str__(self):
         return f"Retrait de {self.colis.reference}"
+
+class Retour(models.Model):
+    """Confirmation du retour d'un colis expiré vers son expéditeur."""
+
+    colis = models.OneToOneField(
+        Colis,
+        on_delete=models.PROTECT,
+        related_name="retour"
+    )
+
+    confirme_par = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.PROTECT,
+        related_name="retours_confirmes"
+    )
+
+    date_retour = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "retour"
+        ordering = ["-date_retour"]
+
+    def __str__(self):
+        return f"Retour de {self.colis.reference}"

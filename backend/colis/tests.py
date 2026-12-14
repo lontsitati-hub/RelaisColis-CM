@@ -1,3 +1,4 @@
+from suivi.models import HistoriqueStatut
 from django.contrib.auth import get_user_model
 from rest_framework.test import APITestCase
 
@@ -72,3 +73,115 @@ class ColisTests(APITestCase):
             {"relais": self.relais_actif.id, "client": self.client_user.id})
         self.assertEqual(reponse.status_code, 201)
         self.assertNotIn("code_retrait", reponse.data)
+
+class SuiviColisApiTests(APITestCase):
+
+    def setUp(self):
+        self.client_user = User.objects.create_user(
+            username="client_suivi",
+            password="x",
+            role="CLIENT"
+        )
+
+        self.autre_client = User.objects.create_user(
+            username="autre_client_suivi",
+            password="x",
+            role="CLIENT"
+        )
+
+        self.relais = PointRelais.objects.create(
+            nom="Relais Suivi",
+            adresse="Rue 1",
+            quartier="Akwa",
+            horaires="8h-19h",
+            capacite=5,
+            actif=True
+        )
+
+        self.colis = Colis.objects.create(
+            client=self.client_user,
+            relais=self.relais
+        )
+
+        self.client.force_authenticate(self.client_user)
+
+        self.url = f"/api/colis/{self.colis.id}/historique/"
+
+    def test_client_consulte_historique_de_son_colis(self):
+        HistoriqueStatut.objects.create(
+            colis=self.colis,
+            ancien_statut=None,
+            nouveau_statut="ENREGISTRE",
+            modifie_par=self.client_user,
+            description="Création du colis."
+        )
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["colis"], self.colis.reference)
+        self.assertEqual(len(response.data["historique"]), 1)
+
+    def test_historique_contient_date_heure_et_auteur(self):
+        HistoriqueStatut.objects.create(
+            colis=self.colis,
+            ancien_statut=None,
+            nouveau_statut="ENREGISTRE",
+            modifie_par=self.client_user,
+            description="Création du colis."
+        )
+
+        response = self.client.get(self.url)
+
+        evenement = response.data["historique"][0]
+
+        self.assertIn("date", evenement)
+        self.assertIn("heure", evenement)
+        self.assertIn("auteur", evenement)
+        self.assertIn("statut", evenement)
+        self.assertIn("description", evenement)
+
+    def test_historique_est_classe_par_ordre_chronologique(self):
+        HistoriqueStatut.objects.create(
+            colis=self.colis,
+            ancien_statut=None,
+            nouveau_statut="ENREGISTRE",
+            modifie_par=self.client_user,
+            description="Création du colis."
+        )
+
+        HistoriqueStatut.objects.create(
+            colis=self.colis,
+            ancien_statut="ENREGISTRE",
+            nouveau_statut="DEPOSE",
+            modifie_par=self.client_user,
+            description="Dépôt du colis."
+        )
+
+        response = self.client.get(self.url)
+
+        historique = response.data["historique"]
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(historique), 2)
+        self.assertEqual(historique[0]["statut"], "ENREGISTRE")
+        self.assertEqual(historique[1]["statut"], "DEPOSE")
+
+    def test_client_ne_peut_pas_consulter_historique_autrui(self):
+        autre_colis = Colis.objects.create(
+            client=self.autre_client,
+            relais=self.relais
+        )
+
+        url = f"/api/colis/{autre_colis.id}/historique/"
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 404)
+
+    def test_historique_refuse_un_utilisateur_non_connecte(self):
+        self.client.force_authenticate(None)
+
+        response = self.client.get(self.url)
+
+        self.assertIn(response.status_code, (401, 403))

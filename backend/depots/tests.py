@@ -12,6 +12,9 @@ Deux groupes de tests :
    retrait.
 """
 
+from .models import Retour
+from suivi.services import expirer_colis_si_necessaire
+
 from django.test import TestCase
 from rest_framework.test import APITestCase
 
@@ -206,3 +209,326 @@ class WorkflowDepotRetraitTests(APITestCase):
         self.assertEqual(reponse.status_code, 200)
         self.relais.refresh_from_db()
         self.assertEqual(self.relais.occupation, 0)
+
+
+class ExpirationColisTests(APITestCase):
+    """Tests du délai de conservation de 15 jours."""
+
+    def setUp(self):
+        from django.utils import timezone
+
+        self.responsable = User.objects.create_user(
+            username="responsable_expiration",
+            password="x",
+            role=UserRole.RELAY_MANAGER
+        )
+        self.client_demo = User.objects.create_user(
+            username="client_expiration",
+            password="x",
+            role=UserRole.CLIENT
+        )
+
+        self.relais = PointRelais.objects.create(
+            nom="Relais Expiration Test",
+            adresse="Rue du Test",
+            quartier="Akwa",
+            horaires="Lun-Sam 8h-19h",
+            capacite=5,
+            responsable=self.responsable
+        )
+
+        self.colis = Colis.objects.create(
+            client=self.client_demo,
+            relais=self.relais
+        )
+
+        self.client.force_authenticate(self.responsable)
+
+        reponse = self.client.post(
+            f"/api/colis/{self.colis.id}/deposer/"
+        )
+        self.assertEqual(reponse.status_code, 201)
+
+        from depots.models import Depot
+        self.depot = Depot.objects.get(colis=self.colis)
+
+    def definir_age_depot(self, jours):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        ancienne_date = timezone.now() - timedelta(days=jours)
+        type(self.depot).objects.filter(pk=self.depot.pk).update(
+            date_depot=ancienne_date
+        )
+
+    def test_colis_de_14_jours_n_expire_pas(self):
+        from suivi.services import expirer_colis_si_necessaire
+
+        self.definir_age_depot(14)
+
+        resultat = expirer_colis_si_necessaire(self.colis.id)
+
+        self.colis.refresh_from_db()
+        self.assertFalse(resultat)
+        self.assertEqual(self.colis.statut, Colis.Statut.DEPOSE)
+        self.assertTrue(self.colis.code_actif)
+
+    def test_colis_de_16_jours_est_expire(self):
+        from suivi.services import expirer_colis_si_necessaire
+
+        self.definir_age_depot(16)
+
+        resultat = expirer_colis_si_necessaire(self.colis.id)
+
+        self.colis.refresh_from_db()
+        self.assertTrue(resultat)
+        self.assertEqual(self.colis.statut, Colis.Statut.EXPIRE)
+        self.assertFalse(self.colis.code_actif)
+
+    def test_expiration_est_enregistree_dans_historique(self):
+        from suivi.models import HistoriqueStatut
+        from suivi.services import expirer_colis_si_necessaire
+
+        self.definir_age_depot(16)
+        expirer_colis_si_necessaire(self.colis.id)
+
+        evenement = HistoriqueStatut.objects.get(
+            colis=self.colis,
+            nouveau_statut=Colis.Statut.EXPIRE
+        )
+
+        self.assertIsNone(evenement.modifie_par)
+        self.assertEqual(
+            evenement.description,
+            "Expiration automatique après 15 jours de conservation."
+        )
+
+    def test_retrait_refuse_pour_un_colis_expire(self):
+        from suivi.models import HistoriqueStatut
+
+        self.definir_age_depot(16)
+
+        reponse = self.client.post(
+            f"/api/colis/{self.colis.id}/retirer/",
+            {"code": self.colis.code_retrait}
+        )
+
+        self.assertEqual(reponse.status_code, 400)
+
+        self.colis.refresh_from_db()
+        self.assertEqual(self.colis.statut, Colis.Statut.EXPIRE)
+        self.assertFalse(self.colis.code_actif)
+
+        self.assertTrue(
+            HistoriqueStatut.objects.filter(
+                colis=self.colis,
+                nouveau_statut=Colis.Statut.EXPIRE
+            ).exists()
+        )
+
+    def test_expiration_ne_libere_pas_la_place_du_relais(self):
+        from suivi.services import expirer_colis_si_necessaire
+
+        self.definir_age_depot(16)
+        expirer_colis_si_necessaire(self.colis.id)
+
+        self.relais.refresh_from_db()
+        self.assertEqual(self.relais.occupation, 1)
+
+    def test_expiration_ne_cree_pas_deux_historiques(self):
+        from suivi.models import HistoriqueStatut
+        from suivi.services import expirer_colis_si_necessaire
+
+        self.definir_age_depot(16)
+
+        premier = expirer_colis_si_necessaire(self.colis.id)
+        deuxieme = expirer_colis_si_necessaire(self.colis.id)
+
+        self.assertTrue(premier)
+        self.assertFalse(deuxieme)
+
+        nombre = HistoriqueStatut.objects.filter(
+            colis=self.colis,
+            nouveau_statut=Colis.Statut.EXPIRE
+        ).count()
+
+        self.assertEqual(nombre, 1)
+
+    def preparer_colis_expire(self):
+        """Prépare un colis déposé depuis plus de 15 jours."""
+        self.definir_age_depot(16)
+        expirer_colis_si_necessaire(self.colis.pk)
+        self.colis.refresh_from_db()
+
+    def test_retour_colis_expire(self):
+        self.preparer_colis_expire()
+
+        response = self.client.post(
+            f"/api/colis/{self.colis.pk}/retourner/"
+        )
+
+        self.assertEqual(response.status_code, 201)
+
+        self.colis.refresh_from_db()
+
+        self.assertEqual(
+            self.colis.statut,
+            Colis.Statut.RETOURNE
+        )
+        self.assertFalse(self.colis.code_actif)
+        self.relais.refresh_from_db()
+        self.assertEqual(self.relais.occupation, 0)
+        self.assertTrue(
+            Retour.objects.filter(colis=self.colis).exists()
+        )
+
+    def test_retour_colis_non_expire_refuse(self):
+        response = self.client.post(
+            f"/api/colis/{self.colis.pk}/retourner/"
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+        self.colis.refresh_from_db()
+        self.assertEqual(
+            self.colis.statut,
+            Colis.Statut.DEPOSE
+        )
+        self.relais.refresh_from_db()
+        self.assertEqual(self.relais.occupation, 1)
+
+    def test_double_retour_refuse(self):
+        self.preparer_colis_expire()
+
+        premiere_reponse = self.client.post(
+            f"/api/colis/{self.colis.pk}/retourner/"
+        )
+
+        seconde_reponse = self.client.post(
+            f"/api/colis/{self.colis.pk}/retourner/"
+        )
+
+        self.assertEqual(premiere_reponse.status_code, 201)
+        self.assertEqual(seconde_reponse.status_code, 400)
+
+        self.assertEqual(
+            Retour.objects.filter(colis=self.colis).count(),
+            1
+        )
+
+class StatistiquesDashboardTests(APITestCase):
+
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username="admin_stats",
+            password="test123",
+            role=UserRole.ADMIN
+        )
+
+        self.responsable1 = User.objects.create_user(
+            username="responsable_stats1",
+            password="test123",
+            role=UserRole.RELAY_MANAGER
+        )
+
+        self.responsable2 = User.objects.create_user(
+            username="responsable_stats2",
+            password="test123",
+            role=UserRole.RELAY_MANAGER
+        )
+
+        self.client_test = User.objects.create_user(
+            username="client_stats",
+            password="test123",
+            role=UserRole.CLIENT
+        )
+
+        self.relais1 = PointRelais.objects.create(
+            nom="Relais Statistiques 1",
+            adresse="Akwa",
+            quartier="Akwa",
+            horaires="Lun-Sam 8h-18h",
+            capacite=10,
+            occupation=3,
+            responsable=self.responsable1
+        )
+
+        self.relais2 = PointRelais.objects.create(
+            nom="Relais Statistiques 2",
+            adresse="Bonamoussadi",
+            quartier="Bonamoussadi",
+            horaires="Lun-Sam 8h-18h",
+            capacite=20,
+            occupation=5,
+            responsable=self.responsable2
+        )
+
+        Colis.objects.create(
+            client=self.client_test,
+            relais=self.relais1,
+            statut=Colis.Statut.DEPOSE
+        )
+
+        Colis.objects.create(
+            client=self.client_test,
+            relais=self.relais2,
+            statut=Colis.Statut.DEPOSE
+        )
+
+        self.url = "/api/statistiques/"
+
+    def test_administrateur_accede_aux_statistiques_globales(self):
+        self.client.force_authenticate(user=self.admin)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["colis"]["total"], 2)
+        self.assertEqual(len(response.data["relais"]), 2)
+
+    def test_responsable_accede_uniquement_a_son_relais(self):
+        self.client.force_authenticate(user=self.responsable1)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["colis"]["total"], 1)
+        self.assertEqual(len(response.data["relais"]), 1)
+
+        self.assertEqual(
+            response.data["relais"][0]["id"],
+            self.relais1.id
+        )
+
+    def test_client_ne_peut_pas_acceder_aux_statistiques(self):
+        self.client.force_authenticate(user=self.client_test)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_gestionnaire_ne_peut_pas_acceder_aux_statistiques(self):
+        gestionnaire = User.objects.create_user(
+            username="gestionnaire_stats",
+            password="test123",
+            role=UserRole.MANAGER
+        )
+
+        self.client.force_authenticate(user=gestionnaire)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_livreur_ne_peut_pas_acceder_aux_statistiques(self):
+        livreur = User.objects.create_user(
+            username="livreur_stats",
+            password="test123",
+            role=UserRole.COURIER
+        )
+
+        self.client.force_authenticate(user=livreur)
+
+        response = self.client.get(self.url)
+
+        self.assertEqual(response.status_code, 403)
