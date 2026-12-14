@@ -17,12 +17,11 @@ def generer_code():
 
 class Colis(models.Model):
     class Statut(models.TextChoices):
-        # DEPOSE et RETIRE sont ajoutés par le module `depots` (workflow de
-        # dépôt et de retrait). EXPIRE et RETOURNE seront ajoutés par le
-        # module `suivi` : voir docs/contrat-depot-retrait.md.
         ENREGISTRE = "ENREGISTRE", "Enregistré"
         DEPOSE = "DEPOSE", "Déposé"
         RETIRE = "RETIRE", "Retiré"
+        EXPIRE = "EXPIRE", "Expiré"
+        RETOURNE = "RETOURNE", "Retourné"
 
     reference = models.CharField(max_length=20, unique=True, editable=False)
     code_retrait = models.CharField(max_length=12, unique=True, editable=False)
@@ -37,6 +36,17 @@ class Colis(models.Model):
         "relais.PointRelais", on_delete=models.PROTECT, related_name="colis"
     )
     cree_le = models.DateTimeField(auto_now_add=True)
+    date_limite_retrait = models.DateTimeField(null=True, blank=True)
+
+    @property
+    def est_expire(self):
+        from django.utils import timezone
+
+        return (
+            self.statut == self.Statut.DEPOSE
+            and self.date_limite_retrait is not None
+            and timezone.now() >= self.date_limite_retrait
+        )
 
     @staticmethod
     def _valeur_unique(champ, generateur):

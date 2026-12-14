@@ -12,8 +12,12 @@ règle métier violée ; la vue les traduit en réponse HTTP 400. Ce choix est
 cohérent avec `relais.services`, qui lève la même exception.
 """
 
+from datetime import timedelta
+
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils import timezone
 
 from colis.models import Colis
 from relais.services import liberer_une_place, occuper_une_place
@@ -43,7 +47,10 @@ def deposer_colis(colis, operateur):
 
     colis.statut = Colis.Statut.DEPOSE
     colis.code_actif = True
-    colis.save(update_fields=["statut", "code_actif"])
+    colis.date_limite_retrait = timezone.now() + timedelta(
+        days=settings.COLIS_DELAI_RETRAIT_JOURS
+    )
+    colis.save(update_fields=["statut", "code_actif", "date_limite_retrait"])
     enregistrer_changement(colis, ancien_statut, colis.statut, operateur)
 
     return Depot.objects.create(colis=colis, confirme_par=operateur)
@@ -64,6 +71,9 @@ def retirer_colis(colis, code_saisi, operateur):
 
     if colis.statut != Colis.Statut.DEPOSE:
         raise ValidationError("Ce colis n'est pas disponible pour un retrait.")
+
+    if colis.est_expire:
+        raise ValidationError("Ce colis est expiré et ne peut plus être retiré.")
 
     if not colis.code_actif or not codes_correspondent(code_saisi, colis.code_retrait):
         raise ValidationError("Code de retrait invalide.")

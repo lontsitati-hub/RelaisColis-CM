@@ -56,6 +56,8 @@ ALLOWED_HOSTS = env_list(
     ["localhost", "127.0.0.1", "testserver"],
 )
 
+COLIS_DELAI_RETRAIT_JOURS = int(os.getenv("COLIS_DELAI_RETRAIT_JOURS", "7"))
+
 
 # Application definition
 
