@@ -60,6 +60,30 @@ class HistoriqueStatutTests(TestCase):
 
         self.assertEqual(HistoriqueStatut.objects.count(), 0)
 
+    def test_refuse_un_nouveau_statut_vide(self):
+        with self.assertRaises(ValidationError):
+            enregistrer_changement(
+                self.colis,
+                Colis.Statut.ENREGISTRE,
+                "",
+                self.operateur,
+            )
+
+        self.assertEqual(HistoriqueStatut.objects.count(), 0)
+
+    def test_ne_cree_pas_d_historique_si_la_transition_est_invalide(self):
+        with self.assertRaises(ValidationError):
+            enregistrer_changement(
+                self.colis,
+                Colis.Statut.DEPOSE,
+                Colis.Statut.DEPOSE,
+                self.operateur,
+            )
+
+        self.assertFalse(
+            HistoriqueStatut.objects.filter(colis=self.colis).exists()
+        )
+
     def test_depot_et_retrait_creent_leur_historique(self):
         deposer_colis(self.colis, self.operateur)
         self.assertEqual(
