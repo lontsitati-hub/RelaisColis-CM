@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 from django.utils import timezone
+from rest_framework.test import APIClient
 
 from colis.models import Colis
 from depots.services import deposer_colis, retirer_colis
@@ -26,6 +27,12 @@ class HistoriqueStatutTests(TestCase):
             password="Test123!",
             role="RELAY_MANAGER",
         )
+        self.autre_client = User.objects.create_user(
+            username="autre_client_suivi",
+            password="Test123!",
+            role="CLIENT",
+        )
+        self.api_client = APIClient()
         self.relais = PointRelais.objects.create(
             nom="Relais Suivi",
             adresse="1 rue du Suivi",
@@ -148,3 +155,35 @@ class HistoriqueStatutTests(TestCase):
                 (Colis.Statut.EXPIRE, Colis.Statut.RETOURNE),
             ],
         )
+
+    def test_client_proprietaire_peut_consulter_le_suivi(self):
+        deposer_colis(self.colis, self.operateur)
+        self.api_client.force_authenticate(self.client)
+
+        response = self.api_client.get(f"/api/colis/{self.colis.pk}/suivi/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["data"]["reference"], self.colis.reference)
+        self.assertEqual(len(response.data["data"]["historique"]), 1)
+
+    def test_client_ne_peut_pas_consulter_le_suivi_d_un_autre_client(self):
+        self.api_client.force_authenticate(self.autre_client)
+
+        response = self.api_client.get(f"/api/colis/{self.colis.pk}/suivi/")
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_statistiques_reflètent_le_retrait(self):
+        deposer_colis(self.colis, self.operateur)
+        self.api_client.force_authenticate(self.operateur)
+
+        avant = self.api_client.get("/api/statistiques/")
+        self.assertEqual(avant.status_code, 200)
+        self.assertEqual(avant.data["data"]["occupation_totale"], 1)
+
+        retirer_colis(self.colis, self.colis.code_retrait, self.operateur)
+        apres = self.api_client.get("/api/statistiques/")
+
+        self.assertEqual(apres.status_code, 200)
+        self.assertEqual(apres.data["data"]["occupation_totale"], 0)
+        self.assertEqual(apres.data["data"]["colis_retires"], 1)

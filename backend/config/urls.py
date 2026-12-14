@@ -8,4 +8,5 @@ urlpatterns = [
     path("api/relais/", include("relais.urls")),
     path("api/", include("colis.urls")),
     path("api/", include("depots.urls")),
+    path("api/", include("suivi.urls")),
 ]
