@@ -17,6 +17,7 @@ from django.db import transaction
 
 from colis.models import Colis
 from relais.services import liberer_une_place, occuper_une_place
+from suivi.services import enregistrer_changement
 
 from .models import Depot, Retrait
 from .securite import codes_correspondent
@@ -37,11 +38,13 @@ def deposer_colis(colis, operateur):
     if colis.statut != Colis.Statut.ENREGISTRE:
         raise ValidationError("Ce colis n'est pas en attente de dépôt.")
 
+    ancien_statut = colis.statut
     occuper_une_place(colis.relais)
 
     colis.statut = Colis.Statut.DEPOSE
     colis.code_actif = True
     colis.save(update_fields=["statut", "code_actif"])
+    enregistrer_changement(colis, ancien_statut, colis.statut, operateur)
 
     return Depot.objects.create(colis=colis, confirme_par=operateur)
 
@@ -65,10 +68,12 @@ def retirer_colis(colis, code_saisi, operateur):
     if not colis.code_actif or not codes_correspondent(code_saisi, colis.code_retrait):
         raise ValidationError("Code de retrait invalide.")
 
+    ancien_statut = colis.statut
     liberer_une_place(colis.relais)
 
     colis.statut = Colis.Statut.RETIRE
     colis.code_actif = False
     colis.save(update_fields=["statut", "code_actif"])
+    enregistrer_changement(colis, ancien_statut, colis.statut, operateur)
 
     return Retrait.objects.create(colis=colis, confirme_par=operateur)

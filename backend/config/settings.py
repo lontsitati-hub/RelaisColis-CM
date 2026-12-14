@@ -72,6 +72,7 @@ INSTALLED_APPS = [
     'relais',
     'colis',
     'depots',
+    'suivi',
 ]
 
 AUTH_USER_MODEL = 'accounts.User'
