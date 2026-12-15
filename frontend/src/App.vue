@@ -96,10 +96,11 @@ const statusLabel = (status) => statusMeta[status]?.label || status;
 const formatDate = (date) => new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(date));
 const authHeaders = () => token.value ? { Authorization: `Bearer ${token.value}` } : {};
 
-function saveToken() {
+async function saveToken() {
   localStorage.setItem("relaiscolis_token", token.value);
   apiMessage.value = token.value ? "Token enregistré localement." : "Mode aperçu local activé.";
   apiState.value = token.value ? "ready" : "demo";
+  await refreshAll();
 }
 
 async function loadStats() {

@@ -58,6 +58,16 @@ python manage.py runserver
 
 L’API sera disponible à l’adresse `http://127.0.0.1:8000/`.
 
+Pour obtenir un environnement local immédiatement exploitable par le frontend, exécuter après les migrations :
+
+```bash
+python manage.py seed_demo
+python manage.py seed_relais
+python manage.py seed_depots
+```
+
+Sans `migrate`, les routes des modules fusionnés peuvent répondre en erreur `500` car leurs tables SQLite n’existent pas encore. Sans les trois commandes de données, l’API reste fonctionnelle mais les listes de colis et de relais sont vides.
+
 ## Données de démonstration
 
 Créer les cinq utilisateurs de démonstration :
@@ -329,7 +339,7 @@ La commande est rejouable : elle supprime d'abord ses propres données avant de 
 
 Elle crée aussi un relais dédié, **Relais Demo Complet** (capacité 1, déjà occupée à 100 %), pour pouvoir démontrer en direct le refus d'un nouveau dépôt — utile pour la modification imposée en soutenance (« relais complet »).
 
-Elle ne simule pas de colis expiré ou retourné : les statuts correspondants n'existent pas encore dans `Colis.Statut` et seront ajoutés par le module `suivi`.
+Elle ne simule pas de colis expiré ou retourné automatiquement ; ces scénarios doivent être déclenchés par les services du module `suivi`.
 
 ## Architecture actuelle
 
@@ -345,4 +355,4 @@ backend/
 └── requirements.txt
 ```
 
-Les fonctionnalités `suivi` et `statistiques` seront ajoutées par Hakim dans sa branche.
+Les fonctionnalités `suivi` et `statistiques` sont fournies par le module `suivi` et sont intégrées dans la branche `develop`.
