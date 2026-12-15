@@ -30,6 +30,8 @@ const loading = ref(false);
 const apiState = ref("demo");
 const apiMessage = ref("Aperçu local — renseignez un token JWT pour charger les données réelles.");
 const activeView = ref("dashboard");
+const showNotifications = ref(false);
+const showProfileMenu = ref(false);
 
 const sampleStats = {
   colis_total: 12,
@@ -96,11 +98,29 @@ const statusLabel = (status) => statusMeta[status]?.label || status;
 const formatDate = (date) => new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(date));
 const authHeaders = () => token.value ? { Authorization: `Bearer ${token.value}` } : {};
 
+const notifications = computed(() => [
+  { tone: "amber", title: `${stats.value.colis_par_statut?.EXPIRE || 0} colis expiré(s)`, text: "À traiter par le réseau" },
+  { tone: "blue", title: `${stats.value.places_disponibles || 0} places disponibles`, text: "Capacité mobilisable" },
+]);
+
 async function saveToken() {
   localStorage.setItem("relaiscolis_token", token.value);
   apiMessage.value = token.value ? "Token enregistré localement." : "Mode aperçu local activé.";
   apiState.value = token.value ? "ready" : "demo";
   await refreshAll();
+}
+
+function logout() {
+  token.value = "";
+  localStorage.removeItem("relaiscolis_token");
+  stats.value = { ...sampleStats };
+  tracking.value = { ...sampleTracking };
+  packages.value = [...samplePackages];
+  relays.value = [...sampleRelays];
+  apiState.value = "demo";
+  apiMessage.value = "Session terminée — aperçu local activé.";
+  showProfileMenu.value = false;
+  activeView.value = "dashboard";
 }
 
 async function loadStats() {
@@ -198,15 +218,15 @@ onMounted(refreshAll);
           <div class="system-card-top"><span class="status-dot"></span><span>API opérationnelle</span></div>
           <small>{{ apiState === "online" ? "Synchronisation active" : "Mode aperçu local" }}</small>
         </div>
-        <button class="nav-item"><Settings2 :size="18" /> Paramètres</button>
-        <div class="user-chip"><div class="avatar">R</div><div><strong>Ryan</strong><span>Administrateur</span></div><ChevronRight :size="16" /></div>
+        <button class="nav-item" :class="{ active: activeView === 'settings' }" @click="activeView = 'settings'; showProfileMenu = false"><Settings2 :size="18" /> Paramètres</button>
+        <button class="user-chip" @click="showProfileMenu = !showProfileMenu; showNotifications = false"><div class="avatar">R</div><div><strong>Ryan</strong><span>Administrateur</span></div><ChevronRight :size="16" /></button>
       </div>
     </aside>
 
     <main class="main-content">
       <header class="topbar">
         <div class="breadcrumb"><span>Opérations</span><ChevronRight :size="14" /><strong>Tableau de bord</strong></div>
-        <div class="topbar-actions"><button class="icon-button" aria-label="Notifications"><Bell :size="18" /><i></i></button><button class="profile-button"><UserRound :size="17" /> Ryan <ChevronRight :size="14" /></button></div>
+        <div class="topbar-actions"><div class="popover-anchor"><button class="icon-button" aria-label="Notifications" @click="showNotifications = !showNotifications; showProfileMenu = false"><Bell :size="18" /><i></i></button><div v-if="showNotifications" class="popover notification-popover"><strong>Notifications</strong><div v-for="notification in notifications" :key="notification.title" class="notification-item"><span class="notification-dot" :class="notification.tone"></span><div><b>{{ notification.title }}</b><small>{{ notification.text }}</small></div></div></div></div><div class="popover-anchor"><button class="profile-button" @click="showProfileMenu = !showProfileMenu; showNotifications = false"><UserRound :size="17" /> Ryan <ChevronRight :size="14" /></button><div v-if="showProfileMenu" class="popover profile-popover"><strong>Ryan</strong><small>Administrateur</small><button @click="activeView = 'settings'; showProfileMenu = false">Ouvrir les paramètres</button><button @click="logout">Se déconnecter</button></div></div></div>
       </header>
 
       <div class="content-wrap">
@@ -227,7 +247,7 @@ onMounted(refreshAll);
 
         <section class="section-heading"><div><h2>Vue d’ensemble</h2><p>Répartition actuelle des colis et capacité des points relais.</p></div><span class="last-sync"><Clock3 :size="15" /> Mis à jour à l’instant</span></section>
         <section class="overview-grid">
-          <article class="panel status-panel"><div class="panel-heading"><div><h3>Statut des colis</h3><p>Distribution par étape du parcours</p></div><button class="small-button"><BarChart3 :size="15" /> Détails</button></div><div class="status-list"><div v-for="row in statusRows" :key="row.key" class="status-row"><div class="status-label"><span class="status-bullet" :class="row.tone"></span><span>{{ row.label }}</span><strong>{{ row.value }}</strong></div><div class="bar-track"><span :class="row.tone" :style="{ width: `${row.width}%` }"></span></div></div></div></article>
+          <article class="panel status-panel"><div class="panel-heading"><div><h3>Statut des colis</h3><p>Distribution par étape du parcours</p></div><button class="small-button" @click="activeView = 'analyses'"><BarChart3 :size="15" /> Détails</button></div><div class="status-list"><div v-for="row in statusRows" :key="row.key" class="status-row"><div class="status-label"><span class="status-bullet" :class="row.tone"></span><span>{{ row.label }}</span><strong>{{ row.value }}</strong></div><div class="bar-track"><span :class="row.tone" :style="{ width: `${row.width}%` }"></span></div></div></div></article>
           <article class="panel occupancy-panel"><div class="panel-heading"><div><h3>Capacité des relais</h3><p>Occupation consolidée</p></div><div class="panel-icon"><Warehouse :size="18" /></div></div><div class="occupancy-main"><div class="gauge" :style="{ '--percent': `${occupationPercent * 3.6}deg` }"><div><strong>{{ occupationPercent }}<small>%</small></strong><span>occupé</span></div></div><div class="occupancy-copy"><div><span class="legend-dot navy"></span><span>Places occupées</span><strong>{{ stats.occupation_totale }}</strong></div><div><span class="legend-dot light"></span><span>Places disponibles</span><strong>{{ stats.places_disponibles }}</strong></div><div class="capacity-total"><span>Capacité totale</span><strong>{{ stats.capacite_totale }}</strong></div></div></div></article>
         </section>
 
@@ -247,9 +267,14 @@ onMounted(refreshAll);
           <section class="relay-grid"><article v-for="relay in relays" :key="relay.id" class="panel relay-card"><div class="relay-card-head"><div class="relay-pin"><MapPin :size="17" /></div><span class="relay-state" :class="relay.actif ? 'active-state' : 'inactive-state'">{{ relay.actif ? 'Actif' : 'Inactif' }}</span></div><h3>{{ relay.nom }}</h3><p>{{ relay.quartier || '—' }}</p><div class="relay-capacity"><span>Occupation</span><strong>{{ relay.occupation }} / {{ relay.capacite }}</strong></div><div class="bar-track"><span class="blue" :style="{ width: `${relay.capacite ? (relay.occupation / relay.capacite) * 100 : 0}%` }"></span></div><div class="relay-foot"><span><Warehouse :size="14" /> {{ relay.capacite - relay.occupation }} places libres</span><ChevronRight :size="15" /></div></article></section>
         </template>
 
-        <template v-else>
+        <template v-else-if="activeView === 'analyses'">
           <section class="hero-row"><div><p class="eyebrow">PILOTAGE & PERFORMANCE</p><h1>Analyses <em>opérationnelles.</em></h1><p class="hero-subtitle">Les indicateurs qui permettent d’anticiper les besoins du réseau.</p></div><button class="primary-button" @click="refreshAll"><RefreshCw :size="17" /> Actualiser</button></section>
           <section class="kpi-grid"><article class="kpi-card"><div class="kpi-head"><span>Capacité totale</span><div class="kpi-icon violet"><Warehouse :size="18" /></div></div><strong>{{ stats.capacite_totale }}</strong><div class="kpi-foot neutral">places dans le réseau</div></article><article class="kpi-card"><div class="kpi-head"><span>Places libres</span><div class="kpi-icon green"><CheckCircle2 :size="18" /></div></div><strong>{{ stats.places_disponibles }}</strong><div class="kpi-foot positive">capacité mobilisable</div></article><article class="kpi-card"><div class="kpi-head"><span>Colis expirés</span><div class="kpi-icon amber"><CircleAlert :size="18" /></div></div><strong>{{ stats.colis_par_statut?.EXPIRE || 0 }}</strong><div class="kpi-foot neutral">à traiter par le réseau</div></article><article class="kpi-card"><div class="kpi-head"><span>Retours</span><div class="kpi-icon blue"><RefreshCw :size="18" /></div></div><strong>{{ stats.colis_par_statut?.RETOURNE || 0 }}</strong><div class="kpi-foot neutral">colis retournés</div></article></section><section class="panel analysis-panel"><div class="panel-heading"><div><h3>Répartition par statut</h3><p>Une lecture rapide de la charge opérationnelle.</p></div><BarChart3 :size="19" class="heading-icon" /></div><div class="analysis-bars"><div v-for="row in statusRows" :key="`analysis-${row.key}`" class="analysis-row"><div><span>{{ row.label }}</span><strong>{{ row.value }}</strong></div><div class="bar-track"><span :class="row.tone" :style="{ width: `${row.width}%` }"></span></div></div></div></section>
+        </template>
+
+        <template v-else>
+          <section class="hero-row"><div><p class="eyebrow">CONFIGURATION DU CENTRE</p><h1>Paramètres <em>du compte.</em></h1><p class="hero-subtitle">Gérez la connexion à l’API et votre session de travail.</p></div></section>
+          <section class="panel settings-panel"><div class="panel-heading"><div><h3>Connexion API</h3><p>Le token est conservé uniquement dans ce navigateur.</p></div><Settings2 :size="19" class="heading-icon" /></div><label for="settings-token">Token JWT</label><textarea id="settings-token" v-model="token" rows="5" placeholder="Collez votre token d’accès JWT"></textarea><div class="settings-actions"><button class="primary-button compact" @click="saveToken"><CheckCircle2 :size="16" /> Enregistrer et synchroniser</button><button class="small-button" @click="logout">Réinitialiser la session</button></div></section>
         </template>
 
         <footer class="footer"><span>RelaisColis CM · Centre de pilotage</span><span>API {{ apiState === "online" ? "connectée" : "en aperçu" }} · v0.1</span></footer>
