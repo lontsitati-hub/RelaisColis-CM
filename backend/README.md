@@ -70,7 +70,7 @@ Sans `migrate`, les routes des modules fusionnés peuvent répondre en erreur `5
 
 ## Données de démonstration
 
-Créer les cinq utilisateurs de démonstration :
+Créer les dix utilisateurs de démonstration (cinq comptes historiques et cinq comptes nominatifs) :
 
 ```bash
 python manage.py seed_demo
@@ -99,6 +99,11 @@ RELAISCOLIS_DEMO_PASSWORD='mot-de-passe-local' python manage.py seed_demo --rese
 | `responsable_demo` | Responsable de relais |
 | `client_demo` | Client |
 | `livreur_demo` | Livreur |
+| `rayan` | Administrateur |
+| `danielle` | Gestionnaire |
+| `ryan` | Responsable de relais |
+| `pool` | Client |
+| `kelsey` | Livreur |
 
 ## Endpoints disponibles
 
@@ -189,7 +194,7 @@ curl http://127.0.0.1:8000/api/auth/me/ \
 
 ### Données de démonstration des relais
 
-Après `seed_demo` (qui crée `responsable_demo`) :
+Après `seed_demo` (qui crée `ryan`, avec `responsable_demo` conservé pour compatibilité) :
 
 ```bash
 python manage.py seed_relais
@@ -199,7 +204,7 @@ La commande crée ou met à jour les quatre relais de Douala, sans doublon :
 
 | Relais | Quartier | Capacité | État |
 |---|---|---|---|
-| Relais Akwa Centre | Akwa | 20 | actif, géré par `responsable_demo` |
+| Relais Akwa Centre | Akwa | 20 | actif, géré par `ryan` |
 | Relais Akwa Nord | Akwa | 10 | inactif |
 | Relais Bonapriso | Bonapriso | 15 | actif |
 | Relais Bonamoussadi | Bonamoussadi | 25 | actif |

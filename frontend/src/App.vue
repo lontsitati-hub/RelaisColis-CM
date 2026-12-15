@@ -25,6 +25,11 @@ import {
 
 const apiBase = import.meta.env.VITE_API_BASE_URL || "/api";
 const token = ref(localStorage.getItem("relaiscolis_token") || import.meta.env.VITE_API_TOKEN || "");
+const currentUser = ref(null);
+const loginUsername = ref("");
+const loginPassword = ref("");
+const loginError = ref("");
+const loginLoading = ref(false);
 const packageId = ref("1");
 const loading = ref(false);
 const apiState = ref("demo");
@@ -32,6 +37,27 @@ const apiMessage = ref("Aperçu local — renseignez un token JWT pour charger l
 const activeView = ref("dashboard");
 const showNotifications = ref(false);
 const showProfileMenu = ref(false);
+
+const roleMeta = {
+  ADMIN: { label: "Administrateur", greeting: "Pilotage global", scope: "Tous les colis et tous les relais" },
+  MANAGER: { label: "Gestionnaire", greeting: "Pilotage réseau", scope: "Suivi global des opérations" },
+  RELAY_MANAGER: { label: "Responsable de relais", greeting: "Mon relais", scope: "Colis et capacité de votre relais" },
+  CLIENT: { label: "Client", greeting: "Mon espace client", scope: "Vos colis et votre suivi" },
+  COURIER: { label: "Livreur", greeting: "Espace livreur", scope: "Relais et opérations autorisées" },
+};
+
+const actorShortcuts = [
+  { username: "rayan", role: "ADMIN" },
+  { username: "danielle", role: "MANAGER" },
+  { username: "ryan", role: "RELAY_MANAGER" },
+  { username: "pool", role: "CLIENT" },
+  { username: "kelsey", role: "COURIER" },
+];
+
+const userDisplayName = computed(() => currentUser.value?.first_name || currentUser.value?.username || "Utilisateur");
+const userRole = computed(() => roleMeta[currentUser.value?.role] || roleMeta.ADMIN);
+const canViewStats = computed(() => ["ADMIN", "MANAGER", "RELAY_MANAGER"].includes(currentUser.value?.role));
+const canViewPackages = computed(() => ["ADMIN", "MANAGER", "RELAY_MANAGER", "CLIENT"].includes(currentUser.value?.role));
 
 const sampleStats = {
   colis_total: 12,
@@ -103,6 +129,58 @@ const notifications = computed(() => [
   { tone: "blue", title: `${stats.value.places_disponibles || 0} places disponibles`, text: "Capacité mobilisable" },
 ]);
 
+function selectActor(username) {
+  loginUsername.value = username;
+  loginPassword.value = "Demo123!";
+  loginError.value = "";
+}
+
+async function loadCurrentUser() {
+  if (!token.value) return false;
+  try {
+    const response = await fetch(`${apiBase}/auth/me/`, { headers: authHeaders() });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    currentUser.value = (await response.json()).data;
+    return true;
+  } catch (error) {
+    token.value = "";
+    localStorage.removeItem("relaiscolis_token");
+    currentUser.value = null;
+    loginError.value = "Session expirée. Connectez-vous à nouveau.";
+    return false;
+  }
+}
+
+async function login() {
+  loginLoading.value = true;
+  loginError.value = "";
+  try {
+    const response = await fetch(`${apiBase}/auth/token/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username: loginUsername.value.trim(), password: loginPassword.value }),
+    });
+    if (!response.ok) throw new Error("Identifiant ou mot de passe incorrect.");
+    const body = await response.json();
+    token.value = body.access;
+    localStorage.setItem("relaiscolis_token", token.value);
+    if (!(await loadCurrentUser())) throw new Error("Profil utilisateur indisponible.");
+    activeView.value = "dashboard";
+    await refreshAll();
+  } catch (error) {
+    loginError.value = error.message;
+    currentUser.value = null;
+  } finally {
+    loginLoading.value = false;
+  }
+}
+
+function enterPreview() {
+  currentUser.value = { username: "aperçu", first_name: "Aperçu", role: "ADMIN", role_label: "Mode démonstration" };
+  apiState.value = "demo";
+  activeView.value = "dashboard";
+}
+
 async function saveToken() {
   localStorage.setItem("relaiscolis_token", token.value);
   apiMessage.value = token.value ? "Token enregistré localement." : "Mode aperçu local activé.";
@@ -121,6 +199,7 @@ function logout() {
   apiMessage.value = "Session terminée — aperçu local activé.";
   showProfileMenu.value = false;
   activeView.value = "dashboard";
+  currentUser.value = null;
 }
 
 async function loadStats() {
@@ -191,14 +270,39 @@ async function loadRelays() {
 }
 
 async function refreshAll() {
-  await Promise.all([loadStats(), loadTracking(), loadPackages(), loadRelays()]);
+  const requests = [loadRelays()];
+  if (canViewPackages.value) requests.push(loadTracking());
+  if (canViewStats.value) requests.push(loadStats());
+  if (canViewPackages.value) requests.push(loadPackages());
+  await Promise.all(requests);
 }
 
-onMounted(refreshAll);
+onMounted(async () => {
+  if (token.value && await loadCurrentUser()) await refreshAll();
+});
 </script>
 
 <template>
-  <div class="app-shell">
+  <div v-if="!currentUser" class="auth-screen">
+    <section class="auth-card">
+      <div class="auth-brand"><div class="brand-mark"><Box :size="20" /></div><div><strong>RelaisColis CM</strong><span>ESPACE ACTEURS</span></div></div>
+      <p class="eyebrow">CONNEXION SÉCURISÉE</p>
+      <h1>Accédez à votre <em>espace.</em></h1>
+      <p class="auth-intro">Connectez-vous avec l’identifiant qui vous a été attribué.</p>
+      <form class="login-form" @submit.prevent="login">
+        <label for="login-username">Identifiant</label>
+        <input id="login-username" v-model="loginUsername" autocomplete="username" placeholder="Ex. danielle" required />
+        <label for="login-password">Mot de passe</label>
+        <input id="login-password" v-model="loginPassword" type="password" autocomplete="current-password" placeholder="Votre mot de passe" required />
+        <p v-if="loginError" class="login-error"><CircleAlert :size="15" />{{ loginError }}</p>
+        <button class="primary-button login-submit" type="submit" :disabled="loginLoading"><RefreshCw v-if="loginLoading" class="spin" :size="16" /><UserRound v-else :size="16" />{{ loginLoading ? "Connexion…" : "Se connecter" }}</button>
+      </form>
+      <div class="actor-shortcuts"><span>Accès de démonstration</span><div><button v-for="actor in actorShortcuts" :key="actor.username" type="button" @click="selectActor(actor.username)">{{ actor.username }}</button></div></div>
+      <button class="preview-link" type="button" @click="enterPreview">Continuer en mode aperçu local</button>
+    </section>
+  </div>
+
+  <div v-else class="app-shell">
     <aside class="sidebar">
       <div class="brand">
         <div class="brand-mark"><Box :size="19" stroke-width="2.2" /></div>
@@ -208,9 +312,9 @@ onMounted(refreshAll);
       <div class="workspace-label">ESPACE OPÉRATIONS</div>
       <nav class="nav-list" aria-label="Navigation principale">
         <button class="nav-item" :class="{ active: activeView === 'dashboard' }" @click="activeView = 'dashboard'"><LayoutDashboard :size="18" /> Tableau de bord</button>
-        <button class="nav-item" :class="{ active: activeView === 'colis' }" @click="activeView = 'colis'"><Archive :size="18" /> Colis <span class="nav-count">{{ stats.colis_total }}</span></button>
+        <button v-if="canViewPackages" class="nav-item" :class="{ active: activeView === 'colis' }" @click="activeView = 'colis'"><Archive :size="18" /> {{ currentUser.role === 'CLIENT' ? 'Mes colis' : 'Colis' }} <span class="nav-count">{{ stats.colis_total }}</span></button>
         <button class="nav-item" :class="{ active: activeView === 'relais' }" @click="activeView = 'relais'"><MapPin :size="18" /> Points relais</button>
-        <button class="nav-item" :class="{ active: activeView === 'analyses' }" @click="activeView = 'analyses'"><BarChart3 :size="18" /> Analyses</button>
+        <button v-if="canViewStats" class="nav-item" :class="{ active: activeView === 'analyses' }" @click="activeView = 'analyses'"><BarChart3 :size="18" /> Analyses</button>
       </nav>
 
       <div class="sidebar-bottom">
@@ -219,39 +323,47 @@ onMounted(refreshAll);
           <small>{{ apiState === "online" ? "Synchronisation active" : "Mode aperçu local" }}</small>
         </div>
         <button class="nav-item" :class="{ active: activeView === 'settings' }" @click="activeView = 'settings'; showProfileMenu = false"><Settings2 :size="18" /> Paramètres</button>
-        <button class="user-chip" @click="showProfileMenu = !showProfileMenu; showNotifications = false"><div class="avatar">R</div><div><strong>Ryan</strong><span>Administrateur</span></div><ChevronRight :size="16" /></button>
+        <button class="user-chip" @click="showProfileMenu = !showProfileMenu; showNotifications = false"><div class="avatar">{{ userDisplayName.charAt(0) }}</div><div><strong>{{ userDisplayName }}</strong><span>{{ userRole.label }}</span></div><ChevronRight :size="16" /></button>
       </div>
     </aside>
 
     <main class="main-content">
       <header class="topbar">
         <div class="breadcrumb"><span>Opérations</span><ChevronRight :size="14" /><strong>Tableau de bord</strong></div>
-        <div class="topbar-actions"><div class="popover-anchor"><button class="icon-button" aria-label="Notifications" @click="showNotifications = !showNotifications; showProfileMenu = false"><Bell :size="18" /><i></i></button><div v-if="showNotifications" class="popover notification-popover"><strong>Notifications</strong><div v-for="notification in notifications" :key="notification.title" class="notification-item"><span class="notification-dot" :class="notification.tone"></span><div><b>{{ notification.title }}</b><small>{{ notification.text }}</small></div></div></div></div><div class="popover-anchor"><button class="profile-button" @click="showProfileMenu = !showProfileMenu; showNotifications = false"><UserRound :size="17" /> Ryan <ChevronRight :size="14" /></button><div v-if="showProfileMenu" class="popover profile-popover"><strong>Ryan</strong><small>Administrateur</small><button @click="activeView = 'settings'; showProfileMenu = false">Ouvrir les paramètres</button><button @click="logout">Se déconnecter</button></div></div></div>
+        <div class="topbar-actions"><div class="popover-anchor"><button class="icon-button" aria-label="Notifications" @click="showNotifications = !showNotifications; showProfileMenu = false"><Bell :size="18" /><i></i></button><div v-if="showNotifications" class="popover notification-popover"><strong>Notifications</strong><div v-for="notification in notifications" :key="notification.title" class="notification-item"><span class="notification-dot" :class="notification.tone"></span><div><b>{{ notification.title }}</b><small>{{ notification.text }}</small></div></div></div></div><div class="popover-anchor"><button class="profile-button" @click="showProfileMenu = !showProfileMenu; showNotifications = false"><UserRound :size="17" /> {{ userDisplayName }} <ChevronRight :size="14" /></button><div v-if="showProfileMenu" class="popover profile-popover"><strong>{{ userDisplayName }}</strong><small>{{ userRole.label }}</small><button @click="activeView = 'settings'; showProfileMenu = false">Ouvrir les paramètres</button><button @click="logout">Se déconnecter</button></div></div></div>
       </header>
 
       <div class="content-wrap">
         <template v-if="activeView === 'dashboard'">
         <section class="hero-row">
-          <div><p class="eyebrow">LUNDI 14 DÉCEMBRE 2026</p><h1>Bonjour Ryan, <em>voici le point.</em></h1><p class="hero-subtitle">Suivez l’activité des colis et la capacité des relais en un seul endroit.</p></div>
+          <div><p class="eyebrow">{{ userRole.greeting.toUpperCase() }}</p><h1>Bonjour {{ userDisplayName }}, <em>voici votre espace.</em></h1><p class="hero-subtitle">{{ userRole.scope }}.</p></div>
           <button class="primary-button" :disabled="loading" @click="refreshAll"><RefreshCw :size="17" :class="{ spin: loading }" /> Actualiser les données</button>
         </section>
 
         <div class="api-banner" :class="`api-${apiState}`"><div class="api-indicator"><span></span>{{ apiState === "online" ? "Connecté à l’API" : apiState === "error" ? "Connexion à vérifier" : "Mode aperçu" }}</div><span>{{ apiMessage }}</span><button v-if="apiState === 'error'" @click="refreshAll">Réessayer</button></div>
 
-        <section class="kpi-grid">
+        <section v-if="canViewStats" class="kpi-grid">
           <article class="kpi-card"><div class="kpi-head"><span>Total colis</span><div class="kpi-icon blue"><Archive :size="18" /></div></div><strong>{{ stats.colis_total }}</strong><div class="kpi-foot positive"><ArrowUpRight :size="15" /> 12,4 % <span>vs mois dernier</span></div></article>
           <article class="kpi-card"><div class="kpi-head"><span>Colis déposés</span><div class="kpi-icon amber"><PackageCheck :size="18" /></div></div><strong>{{ stats.colis_par_statut?.DEPOSE || 0 }}</strong><div class="kpi-foot neutral"><Activity :size="15" /> {{ stats.colis_par_statut?.ENREGISTRE || 0 }} <span>en attente de dépôt</span></div></article>
           <article class="kpi-card"><div class="kpi-head"><span>Retraits effectués</span><div class="kpi-icon green"><CheckCircle2 :size="18" /></div></div><strong>{{ stats.colis_retires }}</strong><div class="kpi-foot positive"><ArrowUpRight :size="15" /> 8,7 % <span>vs mois dernier</span></div></article>
           <article class="kpi-card"><div class="kpi-head"><span>Occupation relais</span><div class="kpi-icon violet"><Warehouse :size="18" /></div></div><strong>{{ occupationPercent }}<small>%</small></strong><div class="progress-line"><span :style="{ width: `${occupationPercent}%` }"></span></div><div class="kpi-foot neutral">{{ stats.places_disponibles }} places disponibles</div></article>
         </section>
+        <section v-else class="kpi-grid">
+          <article class="kpi-card"><div class="kpi-head"><span>{{ currentUser.role === 'CLIENT' ? 'Mes colis' : 'Relais consultables' }}</span><div class="kpi-icon blue"><Archive v-if="currentUser.role === 'CLIENT'" :size="18" /><MapPin v-else :size="18" /></div></div><strong>{{ currentUser.role === 'CLIENT' ? packages.length : relays.length }}</strong><div class="kpi-foot neutral">{{ currentUser.role === 'CLIENT' ? 'dans votre périmètre' : 'pour vos opérations' }}</div></article>
+          <article class="kpi-card"><div class="kpi-head"><span>Accès</span><div class="kpi-icon green"><CheckCircle2 :size="18" /></div></div><strong>OK</strong><div class="kpi-foot positive">Permissions vérifiées</div></article>
+          <article class="kpi-card"><div class="kpi-head"><span>Profil</span><div class="kpi-icon violet"><UserRound :size="18" /></div></div><strong>{{ userRole.label }}</strong><div class="kpi-foot neutral">{{ userRole.scope }}</div></article>
+          <article class="kpi-card"><div class="kpi-head"><span>Session</span><div class="kpi-icon amber"><Clock3 :size="18" /></div></div><strong>Active</strong><div class="kpi-foot positive">API authentifiée</div></article>
+        </section>
 
-        <section class="section-heading"><div><h2>Vue d’ensemble</h2><p>Répartition actuelle des colis et capacité des points relais.</p></div><span class="last-sync"><Clock3 :size="15" /> Mis à jour à l’instant</span></section>
-        <section class="overview-grid">
+        <section v-if="canViewStats" class="section-heading"><div><h2>Vue d’ensemble</h2><p>Répartition actuelle des colis et capacité des points relais.</p></div><span class="last-sync"><Clock3 :size="15" /> Mis à jour à l’instant</span></section>
+        <section v-else class="section-heading"><div><h2>{{ currentUser.role === 'CLIENT' ? 'Mon suivi' : 'Mon espace opérationnel' }}</h2><p>{{ userRole.scope }}.</p></div><span class="last-sync"><Clock3 :size="15" /> Session active</span></section>
+        <section v-if="canViewStats" class="overview-grid">
           <article class="panel status-panel"><div class="panel-heading"><div><h3>Statut des colis</h3><p>Distribution par étape du parcours</p></div><button class="small-button" @click="activeView = 'analyses'"><BarChart3 :size="15" /> Détails</button></div><div class="status-list"><div v-for="row in statusRows" :key="row.key" class="status-row"><div class="status-label"><span class="status-bullet" :class="row.tone"></span><span>{{ row.label }}</span><strong>{{ row.value }}</strong></div><div class="bar-track"><span :class="row.tone" :style="{ width: `${row.width}%` }"></span></div></div></div></article>
           <article class="panel occupancy-panel"><div class="panel-heading"><div><h3>Capacité des relais</h3><p>Occupation consolidée</p></div><div class="panel-icon"><Warehouse :size="18" /></div></div><div class="occupancy-main"><div class="gauge" :style="{ '--percent': `${occupationPercent * 3.6}deg` }"><div><strong>{{ occupationPercent }}<small>%</small></strong><span>occupé</span></div></div><div class="occupancy-copy"><div><span class="legend-dot navy"></span><span>Places occupées</span><strong>{{ stats.occupation_totale }}</strong></div><div><span class="legend-dot light"></span><span>Places disponibles</span><strong>{{ stats.places_disponibles }}</strong></div><div class="capacity-total"><span>Capacité totale</span><strong>{{ stats.capacite_totale }}</strong></div></div></div></article>
         </section>
+        <section v-else class="panel role-panel"><div class="panel-heading"><div><h3>{{ currentUser.role === 'CLIENT' ? 'Suivre un colis' : 'Accès livreur' }}</h3><p>{{ currentUser.role === 'CLIENT' ? 'Consultez uniquement vos colis et leurs statuts.' : 'Consultez les relais disponibles avant vos opérations.' }}</p></div><Truck v-if="currentUser.role === 'COURIER'" :size="19" class="heading-icon" /><Box v-else :size="19" class="heading-icon" /></div><div class="role-panel-actions"><button v-if="currentUser.role === 'CLIENT'" class="primary-button compact" @click="activeView = 'colis'">Voir mes colis <ChevronRight :size="15" /></button><button v-else class="primary-button compact" @click="activeView = 'relais'">Voir les relais <MapPin :size="15" /></button><button class="small-button" @click="activeView = 'settings'">Gérer ma session</button></div></section>
 
-        <section class="lower-grid">
+        <section v-if="canViewPackages" class="lower-grid">
           <article class="panel tracking-panel"><div class="panel-heading"><div><h3>Suivi d’un colis</h3><p>Consultez la chronologie complète d’un colis.</p></div><Truck :size="19" class="heading-icon" /></div><form class="tracking-search" @submit.prevent="loadTracking"><label for="package-id">Identifiant du colis</label><div><input id="package-id" v-model="packageId" placeholder="Ex. 1" /><button class="primary-button compact" type="submit"><Search :size="16" /> Rechercher</button></div></form><div class="tracking-ref"><div class="tracking-box-icon"><Box :size="20" /></div><div><span>Référence suivie</span><strong>{{ tracking.reference }}</strong></div><span class="pill" :class="statusMeta[tracking.statut]?.tone">{{ statusLabel(tracking.statut) }}</span></div><div class="timeline"><div v-for="(event, index) in timeline" :key="event.id" class="timeline-item"><div class="timeline-marker" :class="index === timeline.length - 1 ? 'current' : ''"><CheckCircle2 :size="15" /></div><div class="timeline-content"><strong>{{ statusLabel(event.nouveau_statut) }}</strong><span>{{ event.operateur_username || "Système" }} · {{ formatDate(event.cree_le) }}</span></div></div></div></article>
           <article class="panel connection-panel"><div class="panel-heading"><div><h3>Connexion API</h3><p>Connectez le tableau de bord aux données réelles.</p></div><Zap :size="19" class="heading-icon" /></div><label for="token">Token JWT</label><textarea id="token" v-model="token" rows="4" placeholder="Collez votre token d’accès JWT"></textarea><button class="secondary-button" @click="saveToken"><CheckCircle2 :size="16" /> Enregistrer le token</button><div class="connection-note"><CircleAlert :size="16" /><span>Le token est conservé uniquement dans le stockage local de ce navigateur.</span></div></article>
         </section>

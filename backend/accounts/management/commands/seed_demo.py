@@ -47,9 +47,51 @@ DEMO_USERS = (
     },
 )
 
+# Comptes de présentation : les identifiants correspondent aux membres de l'équipe.
+# Les comptes *_demo ci-dessus restent disponibles pour la rétrocompatibilité.
+ACTOR_USERS = (
+    {
+        "username": "rayan",
+        "email": "rayan@relaiscolis.local",
+        "first_name": "Rayan",
+        "last_name": "Chef",
+        "role": UserRole.ADMIN,
+        "is_staff": True,
+        "is_superuser": True,
+    },
+    {
+        "username": "danielle",
+        "email": "danielle@relaiscolis.local",
+        "first_name": "Danielle",
+        "last_name": "Gestionnaire",
+        "role": UserRole.MANAGER,
+    },
+    {
+        "username": "ryan",
+        "email": "ryan@relaiscolis.local",
+        "first_name": "Ryan",
+        "last_name": "Relais",
+        "role": UserRole.RELAY_MANAGER,
+    },
+    {
+        "username": "pool",
+        "email": "pool@relaiscolis.local",
+        "first_name": "Pool",
+        "last_name": "Client",
+        "role": UserRole.CLIENT,
+    },
+    {
+        "username": "kelsey",
+        "email": "kelsey@relaiscolis.local",
+        "first_name": "Kelsey",
+        "last_name": "Livreur",
+        "role": UserRole.COURIER,
+    },
+)
+
 
 class Command(BaseCommand):
-    help = "Crée ou met à jour les cinq utilisateurs de démonstration."
+    help = "Crée ou met à jour les comptes historiques et nominatifs de démonstration."
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -63,7 +105,7 @@ class Command(BaseCommand):
         created_count = 0
         updated_count = 0
 
-        for user_data in DEMO_USERS:
+        for user_data in (*DEMO_USERS, *ACTOR_USERS):
             username = user_data["username"]
             defaults = {key: value for key, value in user_data.items() if key != "username"}
             user, created = User.objects.get_or_create(username=username, defaults=defaults)

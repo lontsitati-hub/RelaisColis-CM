@@ -17,6 +17,7 @@ aucun statut réel tant que ce module n'est pas fusionné.
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
+from django.db.models import Q
 
 from accounts.models import User, UserRole
 from colis.models import Colis
@@ -24,6 +25,7 @@ from relais.models import PointRelais
 
 from depots.models import Depot, Retrait
 from depots.services import deposer_colis, retirer_colis
+from suivi.models import HistoriqueStatut
 
 NOM_RELAIS_COMPLET = "Relais Demo Complet"
 NOMS_RELAIS_EXISTANTS = ("Relais Akwa Centre", "Relais Bonapriso", "Relais Bonamoussadi")
@@ -86,11 +88,17 @@ class Command(BaseCommand):
 
     def _charger_utilisateurs(self):
         try:
-            client = User.objects.get(username="client_demo", role=UserRole.CLIENT)
-            responsable = User.objects.get(
+            client = User.objects.filter(
+                username="pool", role=UserRole.CLIENT
+            ).first() or User.objects.get(username="client_demo", role=UserRole.CLIENT)
+            responsable = User.objects.filter(
+                username="ryan", role=UserRole.RELAY_MANAGER
+            ).first() or User.objects.get(
                 username="responsable_demo", role=UserRole.RELAY_MANAGER
             )
-            admin = User.objects.get(username="admin_demo", role=UserRole.ADMIN)
+            admin = User.objects.filter(
+                username="rayan", role=UserRole.ADMIN
+            ).first() or User.objects.get(username="admin_demo", role=UserRole.ADMIN)
         except User.DoesNotExist:
             self.stdout.write(
                 self.style.WARNING(
@@ -115,10 +123,17 @@ class Command(BaseCommand):
         return tuple(trouves[nom] for nom in NOMS_RELAIS_EXISTANTS)
 
     def _nettoyer(self, client):
-        """Supprime les données créées par un run précédent de cette commande."""
-        Retrait.objects.filter(colis__client=client).delete()
-        Depot.objects.filter(colis__client=client).delete()
-        Colis.objects.filter(client=client).delete()
+        """Supprime les données des anciens et nouveaux comptes de démonstration."""
+        clients_demo = User.objects.filter(
+            username__in=("pool", "client_demo"), role=UserRole.CLIENT
+        )
+        colis_demo = Colis.objects.filter(
+            Q(client__in=clients_demo) | Q(relais__nom=NOM_RELAIS_COMPLET)
+        )
+        Retrait.objects.filter(colis__in=colis_demo).delete()
+        Depot.objects.filter(colis__in=colis_demo).delete()
+        HistoriqueStatut.objects.filter(colis__in=colis_demo).delete()
+        colis_demo.delete()
         PointRelais.objects.filter(nom=NOM_RELAIS_COMPLET).delete()
 
     def _creer_relais_complet(self, responsable):

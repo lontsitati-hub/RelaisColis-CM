@@ -59,8 +59,10 @@ class Command(BaseCommand):
     help = "Crée ou met à jour les quatre points relais de démonstration."
 
     def handle(self, *args, **options):
-        # Le responsable de démonstration est créé par la commande seed_demo.
+        # Le compte nominatif Ryan est privilégié ; l'ancien compte reste compatible.
         responsable = User.objects.filter(
+            username="ryan", role=UserRole.RELAY_MANAGER
+        ).first() or User.objects.filter(
             username="responsable_demo", role=UserRole.RELAY_MANAGER
         ).first()
 
@@ -79,7 +81,7 @@ class Command(BaseCommand):
         if responsable is None:
             self.stdout.write(
                 self.style.WARNING(
-                    "responsable_demo introuvable : lancez d'abord `python manage.py seed_demo`."
+                    "Compte responsable introuvable : lancez d'abord `python manage.py seed_demo`."
                 )
             )
         self.stdout.write(self.style.SUCCESS("Points relais de démonstration prêts."))
