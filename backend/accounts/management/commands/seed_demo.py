@@ -3,6 +3,7 @@ import os
 from django.core.management.base import BaseCommand
 
 from accounts.models import User, UserRole
+from depots.models import Depot, Retrait
 
 
 DEMO_PASSWORD = os.environ.get("RELAISCOLIS_DEMO_PASSWORD", "Demo123!")
@@ -54,7 +55,7 @@ ACTOR_USERS = (
         "username": "rayan",
         "email": "rayan@relaiscolis.local",
         "first_name": "Rayan",
-        "last_name": "Chef",
+        "last_name": "Chef / Relais",
         "role": UserRole.ADMIN,
         "is_staff": True,
         "is_superuser": True,
@@ -65,13 +66,6 @@ ACTOR_USERS = (
         "first_name": "Danielle",
         "last_name": "Gestionnaire",
         "role": UserRole.MANAGER,
-    },
-    {
-        "username": "ryan",
-        "email": "ryan@relaiscolis.local",
-        "first_name": "Ryan",
-        "last_name": "Relais",
-        "role": UserRole.RELAY_MANAGER,
     },
     {
         "username": "pool",
@@ -104,6 +98,15 @@ class Command(BaseCommand):
         reset_password = options["reset_password"]
         created_count = 0
         updated_count = 0
+
+        # Ryan et Rayan désignent la même personne : réattribuer les opérations
+        # protégées avant de supprimer l'ancien identifiant distinct.
+        ancien_ryan = User.objects.filter(username="ryan").first()
+        rayan = User.objects.filter(username="rayan").first()
+        if ancien_ryan and rayan:
+            Depot.objects.filter(confirme_par=ancien_ryan).update(confirme_par=rayan)
+            Retrait.objects.filter(confirme_par=ancien_ryan).update(confirme_par=rayan)
+            ancien_ryan.delete()
 
         for user_data in (*DEMO_USERS, *ACTOR_USERS):
             username = user_data["username"]

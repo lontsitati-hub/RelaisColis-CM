@@ -59,9 +59,9 @@ class Command(BaseCommand):
     help = "Crée ou met à jour les quatre points relais de démonstration."
 
     def handle(self, *args, **options):
-        # Le compte nominatif Ryan est privilégié ; l'ancien compte reste compatible.
+        # Rayan porte les responsabilités d'administration et de relais.
         responsable = User.objects.filter(
-            username="ryan", role=UserRole.RELAY_MANAGER
+            username="rayan", role=UserRole.ADMIN
         ).first() or User.objects.filter(
             username="responsable_demo", role=UserRole.RELAY_MANAGER
         ).first()

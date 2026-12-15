@@ -145,7 +145,7 @@ class DonneesDemoTests(TestCase):
         self.assertEqual(PointRelais.objects.count(), 4)
         akwa = PointRelais.objects.disponibles().par_quartier("Akwa")
         self.assertEqual([r.nom for r in akwa], ["Relais Akwa Centre"])
-        self.assertEqual(akwa[0].responsable.username, "ryan")
+        self.assertEqual(akwa[0].responsable.username, "rayan")
 
 
 class PermissionsRelaisTests(TestCase):

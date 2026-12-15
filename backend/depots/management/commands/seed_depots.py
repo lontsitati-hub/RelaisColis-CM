@@ -92,7 +92,7 @@ class Command(BaseCommand):
                 username="pool", role=UserRole.CLIENT
             ).first() or User.objects.get(username="client_demo", role=UserRole.CLIENT)
             responsable = User.objects.filter(
-                username="ryan", role=UserRole.RELAY_MANAGER
+                username="rayan", role=UserRole.ADMIN
             ).first() or User.objects.get(
                 username="responsable_demo", role=UserRole.RELAY_MANAGER
             )

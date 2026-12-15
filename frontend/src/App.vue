@@ -11,6 +11,8 @@ import {
   ChevronRight,
   CircleAlert,
   Clock3,
+  Eye,
+  EyeOff,
   LayoutDashboard,
   MapPin,
   PackageCheck,
@@ -28,6 +30,7 @@ const token = ref(localStorage.getItem("relaiscolis_token") || import.meta.env.V
 const currentUser = ref(null);
 const loginUsername = ref("");
 const loginPassword = ref("");
+const showPassword = ref(false);
 const loginError = ref("");
 const loginLoading = ref(false);
 const packageId = ref("1");
@@ -47,11 +50,10 @@ const roleMeta = {
 };
 
 const actorShortcuts = [
-  { username: "rayan", role: "ADMIN" },
-  { username: "danielle", role: "MANAGER" },
-  { username: "ryan", role: "RELAY_MANAGER" },
-  { username: "pool", role: "CLIENT" },
-  { username: "kelsey", role: "COURIER" },
+  { username: "rayan", name: "Rayan", role: "Administrateur & relais", icon: "R" },
+  { username: "danielle", name: "Danielle", role: "Gestionnaire", icon: "D" },
+  { username: "pool", name: "Pool", role: "Client", icon: "P" },
+  { username: "kelsey", name: "Kelsey", role: "Livreur", icon: "K" },
 ];
 
 const userDisplayName = computed(() => currentUser.value?.first_name || currentUser.value?.username || "Utilisateur");
@@ -132,6 +134,7 @@ const notifications = computed(() => [
 function selectActor(username) {
   loginUsername.value = username;
   loginPassword.value = "Demo123!";
+  showPassword.value = false;
   loginError.value = "";
 }
 
@@ -270,11 +273,16 @@ async function loadRelays() {
 }
 
 async function refreshAll() {
-  const requests = [loadRelays()];
-  if (canViewPackages.value) requests.push(loadTracking());
-  if (canViewStats.value) requests.push(loadStats());
-  if (canViewPackages.value) requests.push(loadPackages());
-  await Promise.all(requests);
+  await loadRelays();
+  if (canViewStats.value) await loadStats();
+  if (canViewPackages.value) {
+    await loadPackages();
+    const firstPackage = packages.value.find((item) => item?.id != null);
+    if (firstPackage && !packages.value.some((item) => String(item.id) === String(packageId.value))) {
+      packageId.value = String(firstPackage.id);
+    }
+    if (firstPackage) await loadTracking();
+  }
 }
 
 onMounted(async () => {
@@ -293,11 +301,11 @@ onMounted(async () => {
         <label for="login-username">Identifiant</label>
         <input id="login-username" v-model="loginUsername" autocomplete="username" placeholder="Ex. danielle" required />
         <label for="login-password">Mot de passe</label>
-        <input id="login-password" v-model="loginPassword" type="password" autocomplete="current-password" placeholder="Votre mot de passe" required />
+        <div class="password-field"><input id="login-password" v-model="loginPassword" :type="showPassword ? 'text' : 'password'" autocomplete="current-password" placeholder="Votre mot de passe" required /><button type="button" class="password-toggle" :aria-label="showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'" @click="showPassword = !showPassword"><EyeOff v-if="showPassword" :size="16" /><Eye v-else :size="16" /></button></div>
         <p v-if="loginError" class="login-error"><CircleAlert :size="15" />{{ loginError }}</p>
         <button class="primary-button login-submit" type="submit" :disabled="loginLoading"><RefreshCw v-if="loginLoading" class="spin" :size="16" /><UserRound v-else :size="16" />{{ loginLoading ? "Connexion…" : "Se connecter" }}</button>
       </form>
-      <div class="actor-shortcuts"><span>Accès de démonstration</span><div><button v-for="actor in actorShortcuts" :key="actor.username" type="button" @click="selectActor(actor.username)">{{ actor.username }}</button></div></div>
+      <div class="actor-shortcuts"><div class="shortcut-heading"><span>Comptes de présentation</span><small>Choisissez un profil pour préremplir la connexion</small></div><div class="actor-grid"><button v-for="actor in actorShortcuts" :key="actor.username" type="button" class="actor-card" @click="selectActor(actor.username)"><span class="actor-avatar">{{ actor.icon }}</span><span class="actor-copy"><strong>{{ actor.name }}</strong><small>{{ actor.role }}</small></span><ChevronRight :size="14" /></button></div><small class="demo-password">Mot de passe de démonstration : <b>Demo123!</b></small></div>
       <button class="preview-link" type="button" @click="enterPreview">Continuer en mode aperçu local</button>
     </section>
   </div>

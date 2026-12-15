@@ -147,7 +147,7 @@ class DemoDataCommandTests(TestCase):
     def test_seed_demo_creates_one_user_per_role(self):
         call_command("seed_demo", verbosity=0)
 
-        self.assertEqual(User.objects.count(), 10)
+        self.assertEqual(User.objects.count(), 9)
         self.assertSetEqual(
             set(User.objects.values_list("role", flat=True)),
             {
@@ -164,12 +164,12 @@ class DemoDataCommandTests(TestCase):
         self.assertTrue(admin.check_password("Demo123!"))
         self.assertEqual(User.objects.get(username="rayan").role, UserRole.ADMIN)
         self.assertEqual(User.objects.get(username="danielle").role, UserRole.MANAGER)
-        self.assertEqual(User.objects.get(username="ryan").role, UserRole.RELAY_MANAGER)
         self.assertEqual(User.objects.get(username="pool").role, UserRole.CLIENT)
         self.assertEqual(User.objects.get(username="kelsey").role, UserRole.COURIER)
+        self.assertFalse(User.objects.filter(username="ryan").exists())
 
     def test_seed_demo_is_idempotent(self):
         call_command("seed_demo", verbosity=0)
         call_command("seed_demo", verbosity=0)
 
-        self.assertEqual(User.objects.count(), 10)
+        self.assertEqual(User.objects.count(), 9)
