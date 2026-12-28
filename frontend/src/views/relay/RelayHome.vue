@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { RouterLink, useRouter } from "vue-router";
 import { BarChart3, Box, CheckCircle2, Clock3, KeyRound, PackageCheck, RefreshCw, User, Warehouse } from "@lucide/vue";
 import AppShell from "../../components/AppShell.vue";
+import ReceiptModal from "../../components/ReceiptModal.vue";
 import { api, ApiError } from "../../api.js";
 import { auth } from "../../store/auth.js";
 
@@ -15,6 +16,12 @@ const busyId = ref(null);
 const openCodeFor = ref(null);
 const codeInput = ref("");
 const rowError = ref({});
+const receipt = ref(null);
+
+function operateurNom() {
+  const u = auth.state.user;
+  return u ? `${u.first_name || u.username} ${u.last_name || ""}`.trim() : "";
+}
 
 const monRelais = computed(() => relaisList.value.find((r) => r.responsable === auth.state.user?.id) || null);
 
@@ -40,7 +47,8 @@ async function confirmerDepot(item) {
   busyId.value = item.id;
   rowError.value = { ...rowError.value, [item.id]: "" };
   try {
-    await api.deposerColis(item.id);
+    const depot = await api.deposerColis(item.id);
+    receipt.value = { type: "depot", reference: item.reference, date: depot.date_depot, operateur: operateurNom() };
     await load();
   } catch (err) {
     rowError.value = { ...rowError.value, [item.id]: err instanceof ApiError ? err.message : "Échec du dépôt." };
@@ -58,7 +66,8 @@ async function confirmerRetrait(item) {
   busyId.value = item.id;
   rowError.value = { ...rowError.value, [item.id]: "" };
   try {
-    await api.retirerColis(item.id, codeInput.value.trim());
+    const retrait = await api.retirerColis(item.id, codeInput.value.trim());
+    receipt.value = { type: "retrait", reference: item.reference, date: retrait.date_retrait, operateur: operateurNom() };
     openCodeFor.value = null;
     codeInput.value = "";
     await load();
@@ -169,4 +178,6 @@ onMounted(load);
       <RouterLink :to="{ name: 'relay-profile' }" class="nav-link"><User :size="18" /> Profil</RouterLink>
     </template>
   </AppShell>
+
+  <ReceiptModal v-if="receipt" v-bind="receipt" @close="receipt = null" />
 </template>

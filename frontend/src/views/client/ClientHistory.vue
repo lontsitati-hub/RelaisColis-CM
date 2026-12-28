@@ -5,12 +5,15 @@ import { Archive, Box, Clock3, Plus, Search, Send, User } from "@lucide/vue";
 import AppShell from "../../components/AppShell.vue";
 import { api } from "../../api.js";
 
+const PAGE_SIZE = 8;
+
 const router = useRouter();
 const colis = ref([]);
 const loading = ref(true);
 const error = ref("");
 const query = ref("");
 const filter = ref("TOUS");
+const visibleCount = ref(PAGE_SIZE);
 
 const FILTERS = [
   { key: "TOUS", label: "Tous" },
@@ -34,6 +37,12 @@ const filtered = computed(() =>
     .filter((c) => !query.value || c.reference.toLowerCase().includes(query.value.toLowerCase()))
     .sort((a, b) => new Date(b.cree_le) - new Date(a.cree_le)),
 );
+
+const visible = computed(() => filtered.value.slice(0, visibleCount.value));
+
+function loadMore() {
+  visibleCount.value += PAGE_SIZE;
+}
 
 async function load() {
   loading.value = true;
@@ -76,7 +85,7 @@ onMounted(load);
 
     <div v-else class="colis-list">
       <RouterLink
-        v-for="item in filtered"
+        v-for="item in visible"
         :key="item.id"
         :to="{ name: 'client-colis', params: { id: item.id } }"
         class="colis-row"
@@ -88,6 +97,10 @@ onMounted(load);
         </div>
         <span class="pill" :class="`pill-${item.statut}`">{{ item.statut }}</span>
       </RouterLink>
+
+      <button v-if="visibleCount < filtered.length" class="btn btn-secondary btn-block" @click="loadMore">
+        Charger plus ({{ filtered.length - visibleCount }} restants)
+      </button>
     </div>
 
     <template #nav>

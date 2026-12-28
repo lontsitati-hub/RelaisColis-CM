@@ -5,11 +5,14 @@ import { BarChart3, Box, Clock3, RefreshCw, User } from "@lucide/vue";
 import AppShell from "../../components/AppShell.vue";
 import { api } from "../../api.js";
 
+const PAGE_SIZE = 8;
+
 const colis = ref([]);
 const loading = ref(true);
 const error = ref("");
 const query = ref("");
 const filter = ref("TOUS");
+const visibleCount = ref(PAGE_SIZE);
 
 const FILTERS = [
   { key: "TOUS", label: "Tous" },
@@ -36,6 +39,12 @@ const filtered = computed(() =>
     .filter((c) => !query.value || c.reference.toLowerCase().includes(query.value.toLowerCase()))
     .sort((a, b) => new Date(b.cree_le) - new Date(a.cree_le)),
 );
+
+const visible = computed(() => filtered.value.slice(0, visibleCount.value));
+
+function loadMore() {
+  visibleCount.value += PAGE_SIZE;
+}
 
 async function load() {
   loading.value = true;
@@ -77,7 +86,7 @@ onMounted(load);
     </div>
 
     <div v-else class="colis-list">
-      <div v-for="item in filtered" :key="item.id" class="colis-row">
+      <div v-for="item in visible" :key="item.id" class="colis-row">
         <div class="icon"><Box :size="17" /></div>
         <div class="body">
           <strong>{{ item.reference }}</strong>
@@ -85,6 +94,10 @@ onMounted(load);
         </div>
         <span class="pill" :class="`pill-${item.statut}`">{{ item.statut }}</span>
       </div>
+
+      <button v-if="visibleCount < filtered.length" class="btn btn-secondary btn-block" @click="loadMore">
+        Charger plus ({{ filtered.length - visibleCount }} restants)
+      </button>
     </div>
 
     <template #nav>

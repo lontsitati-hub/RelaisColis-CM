@@ -2,8 +2,11 @@
 import { computed, onMounted, reactive, ref } from "vue";
 import { Plus, X } from "@lucide/vue";
 import GestionShell from "../../components/GestionShell.vue";
+import ReceiptModal from "../../components/ReceiptModal.vue";
 import { api, ApiError } from "../../api.js";
 import { auth } from "../../store/auth.js";
+
+const PAGE_SIZE = 10;
 
 const colis = ref([]);
 const relaisList = ref([]);
@@ -11,6 +14,7 @@ const loading = ref(true);
 const error = ref("");
 const query = ref("");
 const filter = ref("TOUS");
+const visibleCount = ref(PAGE_SIZE);
 
 const showModal = ref(false);
 const saving = ref(false);
@@ -21,8 +25,14 @@ const openCodeFor = ref(null);
 const codeInput = ref("");
 const busyId = ref(null);
 const rowError = ref({});
+const receipt = ref(null);
 
 const isAdmin = computed(() => auth.role.value === "ADMIN");
+
+function operateurNom() {
+  const u = auth.state.user;
+  return u ? `${u.first_name || u.username} ${u.last_name || ""}`.trim() : "";
+}
 
 const FILTERS = [
   { key: "TOUS", label: "Tous" },
@@ -42,6 +52,12 @@ const filtered = computed(() =>
     .filter((c) => !query.value || c.reference.toLowerCase().includes(query.value.toLowerCase()))
     .sort((a, b) => new Date(b.cree_le) - new Date(a.cree_le)),
 );
+
+const visible = computed(() => filtered.value.slice(0, visibleCount.value));
+
+function loadMore() {
+  visibleCount.value += PAGE_SIZE;
+}
 
 async function load() {
   loading.value = true;
@@ -86,7 +102,8 @@ async function confirmerDepot(item) {
   busyId.value = item.id;
   rowError.value = { ...rowError.value, [item.id]: "" };
   try {
-    await api.deposerColis(item.id);
+    const depot = await api.deposerColis(item.id);
+    receipt.value = { type: "depot", reference: item.reference, date: depot.date_depot, operateur: operateurNom() };
     await load();
   } catch (err) {
     rowError.value = { ...rowError.value, [item.id]: err instanceof ApiError ? err.message : "Échec du dépôt." };
@@ -104,7 +121,8 @@ async function confirmerRetrait(item) {
   busyId.value = item.id;
   rowError.value = { ...rowError.value, [item.id]: "" };
   try {
-    await api.retirerColis(item.id, codeInput.value.trim());
+    const retrait = await api.retirerColis(item.id, codeInput.value.trim());
+    receipt.value = { type: "retrait", reference: item.reference, date: retrait.date_retrait, operateur: operateurNom() };
     openCodeFor.value = null;
     codeInput.value = "";
     await load();
@@ -144,7 +162,7 @@ onMounted(load);
           </tr>
         </thead>
         <tbody>
-          <template v-for="item in filtered" :key="item.id">
+          <template v-for="item in visible" :key="item.id">
             <tr>
               <td><strong>{{ item.reference }}</strong></td>
               <td>#{{ item.client }}</td>
@@ -171,6 +189,10 @@ onMounted(load);
           <tr v-if="!filtered.length"><td :colspan="isAdmin ? 6 : 5" style="color: var(--muted);">Aucun colis pour ce filtre.</td></tr>
         </tbody>
       </table>
+    </div>
+
+    <div v-if="visibleCount < filtered.length" style="text-align: center; margin-top: 16px;">
+      <button class="btn btn-secondary btn-sm" @click="loadMore">Charger plus ({{ filtered.length - visibleCount }} restants)</button>
     </div>
 
     <div v-if="showModal" class="modal-overlay" @click.self="closeModal">
@@ -205,4 +227,6 @@ onMounted(load);
       </div>
     </div>
   </GestionShell>
+
+  <ReceiptModal v-if="receipt" v-bind="receipt" @close="receipt = null" />
 </template>
