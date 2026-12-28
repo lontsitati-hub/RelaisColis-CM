@@ -16,11 +16,13 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.permissions import IsCourier
 from colis.models import Colis
+from colis.serializers import ColisSerializer
 
 from .permissions import EstResponsableDuRelais
 from .serializers import DepotSerializer, RetraitEntreeSerializer, RetraitSerializer
-from .services import deposer_colis, retirer_colis
+from .services import confirmer_livraison, deposer_colis, retirer_colis
 
 
 def _message_erreur(exc):
@@ -34,6 +36,22 @@ def _message_erreur(exc):
 
 def _colis_ou_404(colis_id):
     return get_object_or_404(Colis.objects.select_related("relais"), pk=colis_id)
+
+
+class ConfirmerLivraisonView(APIView):
+    """POST /api/colis/{id}/confirmer-livraison/ — le livreur signale son arrivée au relais."""
+
+    permission_classes = [IsAuthenticated, IsCourier]
+
+    def post(self, request, colis_id):
+        colis = _colis_ou_404(colis_id)
+
+        try:
+            colis = confirmer_livraison(colis, request.user)
+        except DjangoValidationError as exc:
+            raise DRFValidationError(_message_erreur(exc))
+
+        return Response({"data": ColisSerializer(colis, context={"request": request}).data})
 
 
 class DeposerColisView(APIView):

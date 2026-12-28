@@ -28,18 +28,41 @@ from .securite import codes_correspondent
 
 
 @transaction.atomic
-def deposer_colis(colis, operateur):
-    """Confirme le dépôt d'un colis déjà affecté à son relais.
+def confirmer_livraison(colis, operateur):
+    """Confirme qu'un livreur a amené physiquement le colis au relais.
 
-    Refuse un colis qui n'est pas au statut ENREGISTRE (déjà déposé, déjà
-    retiré) et répercute le refus de `relais.services.occuper_une_place` si
-    le relais est complet ou inactif. Le code de retrait devient utilisable
-    seulement à partir d'ici : il existait depuis la création du colis, mais
-    `code_actif` restait à `False` jusqu'au dépôt confirmé.
+    Étape facultative et purement informative : elle ne conditionne pas
+    `deposer_colis`, qui reste utilisable directement depuis ENREGISTRE si
+    aucun livreur n'est passé par l'application (cas par défaut du sujet,
+    où le dépôt physique n'est pas tracé). Elle sert seulement à donner au
+    responsable une visibilité supplémentaire avant sa propre confirmation.
     """
     colis = Colis.objects.select_for_update().get(pk=colis.pk)
 
     if colis.statut != Colis.Statut.ENREGISTRE:
+        raise ValidationError("Ce colis n'est pas en attente de livraison.")
+
+    ancien_statut = colis.statut
+    colis.statut = Colis.Statut.EN_LIVRAISON
+    colis.save(update_fields=["statut"])
+    enregistrer_changement(colis, ancien_statut, colis.statut, operateur)
+    return colis
+
+
+@transaction.atomic
+def deposer_colis(colis, operateur):
+    """Confirme le dépôt d'un colis déjà affecté à son relais.
+
+    Refuse un colis qui n'est pas au statut ENREGISTRE ou EN_LIVRAISON (déjà
+    déposé, déjà retiré) et répercute le refus de
+    `relais.services.occuper_une_place` si le relais est complet ou inactif.
+    Le code de retrait devient utilisable seulement à partir d'ici : il
+    existait depuis la création du colis, mais `code_actif` restait à `False`
+    jusqu'au dépôt confirmé.
+    """
+    colis = Colis.objects.select_for_update().get(pk=colis.pk)
+
+    if colis.statut not in (Colis.Statut.ENREGISTRE, Colis.Statut.EN_LIVRAISON):
         raise ValidationError("Ce colis n'est pas en attente de dépôt.")
 
     ancien_statut = colis.statut

@@ -18,6 +18,7 @@ def generer_code():
 class Colis(models.Model):
     class Statut(models.TextChoices):
         ENREGISTRE = "ENREGISTRE", "Enregistré"
+        EN_LIVRAISON = "EN_LIVRAISON", "En livraison"
         DEPOSE = "DEPOSE", "Déposé"
         RETIRE = "RETIRE", "Retiré"
         EXPIRE = "EXPIRE", "Expiré"

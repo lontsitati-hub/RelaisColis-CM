@@ -2,7 +2,7 @@ from rest_framework import mixins, viewsets
 from rest_framework.exceptions import ValidationError
 
 from accounts.models import UserRole
-from accounts.permissions import IsClient, IsManager, IsRelayManager
+from accounts.permissions import IsClient, IsCourier, IsManager, IsRelayManager
 
 from .models import Colis
 from .serializers import ColisSerializer
@@ -16,7 +16,7 @@ class ColisViewSet(mixins.CreateModelMixin, mixins.ListModelMixin,
         if self.action == "create":
             classes = [IsClient | IsManager]
         else:
-            classes = [IsClient | IsManager | IsRelayManager]
+            classes = [IsClient | IsManager | IsRelayManager | IsCourier]
         return [permission() for permission in classes]
 
     def get_queryset(self):
