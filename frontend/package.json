@@ -12,6 +12,7 @@
     "@lucide/vue": "^1.91.0",
     "@vitejs/plugin-vue": "latest",
     "vite": "latest",
-    "vue": "latest"
+    "vue": "latest",
+    "vue-router": "^4.6.5"
   }
 }

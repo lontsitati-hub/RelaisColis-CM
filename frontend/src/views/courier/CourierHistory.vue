@@ -1,0 +1,97 @@
+<script setup>
+import { computed, onMounted, ref } from "vue";
+import { RouterLink } from "vue-router";
+import { Box, Clock3, RefreshCw, User } from "@lucide/vue";
+import AppShell from "../../components/AppShell.vue";
+import { api } from "../../api.js";
+
+const colis = ref([]);
+const loading = ref(true);
+const error = ref("");
+const query = ref("");
+const filter = ref("TOUS");
+
+const FILTERS = [
+  { key: "TOUS", label: "Tous" },
+  { key: "ENREGISTRE", label: "À livrer" },
+  { key: "EN_LIVRAISON", label: "En livraison" },
+  { key: "DEPOSE", label: "Déposés" },
+  { key: "RETIRE", label: "Retirés" },
+];
+
+const statusLabel = {
+  ENREGISTRE: "En attente de livraison",
+  EN_LIVRAISON: "En livraison",
+  DEPOSE: "Déposé au relais",
+  RETIRE: "Retiré",
+  EXPIRE: "Expiré",
+  RETOURNE: "Retourné",
+};
+
+const filtered = computed(() =>
+  [...colis.value]
+    .filter((c) => filter.value === "TOUS" || c.statut === filter.value)
+    .filter((c) => !query.value || c.reference.toLowerCase().includes(query.value.toLowerCase()))
+    .sort((a, b) => new Date(b.cree_le) - new Date(a.cree_le)),
+);
+
+async function load() {
+  loading.value = true;
+  error.value = "";
+  try {
+    colis.value = await api.mesColis();
+  } catch (err) {
+    error.value = "Impossible de charger les colis.";
+  } finally {
+    loading.value = false;
+  }
+}
+
+onMounted(load);
+</script>
+
+<template>
+  <AppShell greeting="Tous les colis" name="Historique">
+    <div class="field" style="margin-bottom: 14px;">
+      <input v-model="query" placeholder="Rechercher une référence…" />
+    </div>
+
+    <div style="display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 16px;">
+      <button
+        v-for="f in FILTERS"
+        :key="f.key"
+        class="btn btn-sm"
+        :class="filter === f.key ? 'btn-primary' : 'btn-secondary'"
+        style="flex-shrink: 0;"
+        @click="filter = f.key"
+      >{{ f.label }}</button>
+    </div>
+
+    <div v-if="error" class="error-banner" style="margin-bottom: 14px;">{{ error }}</div>
+    <div v-if="loading" class="empty-state">Chargement…</div>
+    <div v-else-if="!filtered.length" class="empty-state">
+      <strong>Aucun colis</strong>
+      Aucun résultat pour ce filtre.
+    </div>
+
+    <div v-else class="colis-list">
+      <div v-for="item in filtered" :key="item.id" class="colis-row">
+        <div class="icon"><Box :size="17" /></div>
+        <div class="body">
+          <strong>{{ item.reference }}</strong>
+          <span>Relais #{{ item.relais }} · {{ statusLabel[item.statut] || item.statut }}</span>
+        </div>
+        <span class="pill" :class="`pill-${item.statut}`">{{ item.statut }}</span>
+      </div>
+    </div>
+
+    <template #nav>
+      <RouterLink :to="{ name: 'courier-home' }" class="nav-link"><Box :size="18" /> Accueil</RouterLink>
+      <RouterLink :to="{ name: 'courier-history' }" class="nav-link active"><Clock3 :size="18" /> Historique</RouterLink>
+      <div class="nav-fab-slot">
+        <button class="nav-fab" @click="load" aria-label="Actualiser"><RefreshCw :size="22" :class="{ spin: loading }" /></button>
+      </div>
+      <RouterLink :to="{ name: 'courier-profile' }" class="nav-link"><User :size="18" /> Profil</RouterLink>
+    </template>
+  </AppShell>
+</template>
