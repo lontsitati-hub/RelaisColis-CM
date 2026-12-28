@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
@@ -31,6 +33,11 @@ class HistoriqueStatutTests(TestCase):
             username="autre_client_suivi",
             password="Test123!",
             role="CLIENT",
+        )
+        self.gestionnaire = User.objects.create_user(
+            username="gestionnaire_suivi",
+            password="Test123!",
+            role="MANAGER",
         )
         self.api_client = APIClient()
         self.relais = PointRelais.objects.create(
@@ -172,6 +179,57 @@ class HistoriqueStatutTests(TestCase):
         response = self.api_client.get(f"/api/colis/{self.colis.pk}/suivi/")
 
         self.assertEqual(response.status_code, 403)
+
+    def test_traiter_expires_marque_expire_les_colis_deposes_en_retard(self):
+        deposer_colis(self.colis, self.operateur)
+        self.colis.date_limite_retrait = timezone.now() - timedelta(days=1)
+        self.colis.save(update_fields=["date_limite_retrait"])
+        self.api_client.force_authenticate(self.gestionnaire)
+
+        response = self.api_client.post("/api/traiter-expires/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["data"]["traites"], 1)
+        self.assertEqual(response.data["data"]["colis"], [self.colis.id])
+        self.colis.refresh_from_db()
+        self.assertEqual(self.colis.statut, Colis.Statut.EXPIRE)
+
+    def test_traiter_expires_ignore_les_colis_pas_encore_en_retard(self):
+        deposer_colis(self.colis, self.operateur)
+        self.api_client.force_authenticate(self.gestionnaire)
+
+        response = self.api_client.post("/api/traiter-expires/")
+
+        self.assertEqual(response.data["data"]["traites"], 0)
+        self.colis.refresh_from_db()
+        self.assertEqual(self.colis.statut, Colis.Statut.DEPOSE)
+
+    def test_traiter_expires_refuse_aux_roles_sans_droit(self):
+        self.api_client.force_authenticate(self.client)
+        response = self.api_client.post("/api/traiter-expires/")
+        self.assertEqual(response.status_code, 403)
+
+    def test_retourner_colis_libere_le_relais(self):
+        deposer_colis(self.colis, self.operateur)
+        self.colis.date_limite_retrait = timezone.now()
+        self.colis.save(update_fields=["date_limite_retrait"])
+        expirer_colis(self.colis, self.operateur)
+        self.api_client.force_authenticate(self.gestionnaire)
+
+        response = self.api_client.post(f"/api/colis/{self.colis.pk}/retourner/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["data"]["statut"], Colis.Statut.RETOURNE)
+        self.relais.refresh_from_db()
+        self.assertEqual(self.relais.occupation, 0)
+
+    def test_retourner_colis_refuse_si_pas_expire(self):
+        deposer_colis(self.colis, self.operateur)
+        self.api_client.force_authenticate(self.gestionnaire)
+
+        response = self.api_client.post(f"/api/colis/{self.colis.pk}/retourner/")
+
+        self.assertEqual(response.status_code, 400)
 
     def test_statistiques_reflètent_le_retrait(self):
         deposer_colis(self.colis, self.operateur)

@@ -27,6 +27,9 @@ class ColisTests(APITestCase):
         self.relais_inactif = PointRelais.objects.create(
             nom="Relais Ferme", adresse="Rue 2", quartier="Akwa",
             horaires="8h-19h", capacite=5, actif=False)
+        self.relais_complet = PointRelais.objects.create(
+            nom="Relais Plein", adresse="Rue 3", quartier="Akwa",
+            horaires="8h-19h", capacite=1, occupation=1, actif=True)
         self.client.force_authenticate(self.client_user)
 
     def creer(self, relais):
@@ -54,6 +57,10 @@ class ColisTests(APITestCase):
 
     def test_refus_affectation_relais_inactif(self):
         self.assertEqual(self.creer(self.relais_inactif).status_code, 400)
+        self.assertEqual(Colis.objects.count(), 0)
+
+    def test_refus_affectation_relais_complet(self):
+        self.assertEqual(self.creer(self.relais_complet).status_code, 400)
         self.assertEqual(Colis.objects.count(), 0)
 
     def test_client_ne_voit_pas_les_colis_dautrui(self):

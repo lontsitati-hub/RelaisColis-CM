@@ -15,6 +15,7 @@ import RelayProfile from "../views/relay/RelayProfile.vue";
 import GestionDashboard from "../views/gestion/GestionDashboard.vue";
 import GestionRelais from "../views/gestion/GestionRelais.vue";
 import GestionColis from "../views/gestion/GestionColis.vue";
+import GestionTraitement from "../views/gestion/GestionTraitement.vue";
 import CourierHome from "../views/courier/CourierHome.vue";
 import CourierHistory from "../views/courier/CourierHistory.vue";
 import CourierProfile from "../views/courier/CourierProfile.vue";
@@ -81,6 +82,12 @@ const routes = [
     path: "/gestion/colis",
     name: "gestion-colis",
     component: GestionColis,
+    meta: { roles: ["ADMIN", "MANAGER"] },
+  },
+  {
+    path: "/gestion/traitement",
+    name: "gestion-traitement",
+    component: GestionTraitement,
     meta: { roles: ["ADMIN", "MANAGER"] },
   },
 

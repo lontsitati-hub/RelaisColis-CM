@@ -16,12 +16,17 @@ class ColisSerializer(serializers.ModelSerializer):
     class Meta:
         model = Colis
         fields = ["id", "reference", "code_retrait", "statut",
-                  "client", "relais", "cree_le"]
-        read_only_fields = ["reference", "code_retrait", "statut", "cree_le"]
+                  "client", "relais", "cree_le", "date_limite_retrait"]
+        read_only_fields = ["reference", "code_retrait", "statut", "cree_le",
+                            "date_limite_retrait"]
 
     def validate_relais(self, relais):
         if not relais.actif:
             raise serializers.ValidationError("Ce point relais est inactif.")
+        if not relais.est_disponible:
+            raise serializers.ValidationError(
+                "Ce point relais est complet, choisissez-en un autre."
+            )
         return relais
 
     def to_representation(self, instance):

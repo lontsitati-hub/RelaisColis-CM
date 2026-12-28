@@ -1,15 +1,29 @@
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db.models import Count, Sum
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import permissions, status
+from rest_framework.exceptions import ValidationError as DRFValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from accounts.models import UserRole
+from accounts.permissions import IsManager
 from colis.models import Colis
+from colis.serializers import ColisSerializer
 from relais.models import PointRelais
 
 from .models import HistoriqueStatut
 from .serializers import HistoriqueStatutSerializer
+from .services import expirer_colis, retourner_colis
+
+
+def _message_erreur(exc):
+    if hasattr(exc, "message"):
+        return exc.message
+    if hasattr(exc, "messages") and exc.messages:
+        return exc.messages[0]
+    return str(exc)
 
 
 class SuiviColisView(APIView):
@@ -93,3 +107,47 @@ class StatistiquesView(APIView):
                 }
             }
         )
+
+
+class TraiterExpiresView(APIView):
+    """POST /api/traiter-expires/ — le tableau de bord gestionnaire du
+    point 8 du cahier des charges : marque EXPIRE tout colis DEPOSE dont la
+    date limite de retrait est dépassée. Action groupée et idempotente :
+    un colis déjà traité ne réapparaît plus dans les candidats suivants.
+    """
+
+    permission_classes = [IsManager]
+
+    def post(self, request):
+        candidats = Colis.objects.filter(
+            statut=Colis.Statut.DEPOSE,
+            date_limite_retrait__lt=timezone.now(),
+        )
+
+        traites = []
+        for colis in candidats:
+            expirer_colis(colis, request.user)
+            traites.append(colis.id)
+
+        return Response({"data": {"traites": len(traites), "colis": traites}})
+
+
+class RetournerColisView(APIView):
+    """POST /api/colis/{id}/retourner/ — confirme le retour d'un colis expiré
+    et libère sa place au relais. Étape distincte de l'expiration : un colis
+    expiré peut rester visible le temps que la logistique du retour
+    s'organise avant que la place ne soit réellement libérée.
+    """
+
+    permission_classes = [IsManager]
+
+    def post(self, request, colis_id):
+        colis = get_object_or_404(Colis, pk=colis_id)
+
+        try:
+            retourner_colis(colis, request.user)
+        except DjangoValidationError as exc:
+            raise DRFValidationError(_message_erreur(exc))
+
+        colis.refresh_from_db()
+        return Response({"data": ColisSerializer(colis, context={"request": request}).data})

@@ -1,6 +1,6 @@
 <script setup>
 import { useRouter } from "vue-router";
-import { Box, LayoutDashboard, LogOut, Warehouse } from "@lucide/vue";
+import { AlertTriangle, Box, LayoutDashboard, LogOut, Warehouse } from "@lucide/vue";
 import { auth } from "../store/auth.js";
 
 defineProps({
@@ -39,6 +39,7 @@ function logout() {
         <RouterLink :to="{ name: 'gestion-dashboard' }"><LayoutDashboard :size="17" /> Vue d'ensemble</RouterLink>
         <RouterLink :to="{ name: 'gestion-relais' }"><Warehouse :size="17" /> Points relais</RouterLink>
         <RouterLink :to="{ name: 'gestion-colis' }"><Box :size="17" /> Colis</RouterLink>
+        <RouterLink :to="{ name: 'gestion-traitement' }"><AlertTriangle :size="17" /> Colis à traiter</RouterLink>
       </nav>
 
       <button class="gestion-footer-user" @click="logout">

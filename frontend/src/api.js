@@ -57,6 +57,8 @@ export const api = {
   confirmerLivraison: (id) => request(`/colis/${id}/confirmer-livraison/`, { method: "POST" }),
   deposerColis: (id) => request(`/colis/${id}/deposer/`, { method: "POST" }),
   retirerColis: (id, code) => request(`/colis/${id}/retirer/`, { method: "POST", body: { code } }),
+  traiterExpires: () => request("/traiter-expires/", { method: "POST" }),
+  retournerColis: (id) => request(`/colis/${id}/retourner/`, { method: "POST" }),
 
   statistiques: () => request("/statistiques/"),
 };
